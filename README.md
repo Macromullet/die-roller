@@ -25,4 +25,4 @@ node --test test-wall-physics.cjs
 
 GitHub Pages can serve the repository root as static files. No custom build workflow is needed.
 
-See [How Roll Room works](docs/how-it-works.md) for the roll lifecycle, collision model, and rendering details.
+Start with [How Roll Room works](docs/how-it-works.md), then follow the developer primers on [the app loop](docs/app-loop.md), [geometry and physics](docs/physics.md), and [rendering](docs/rendering.md).

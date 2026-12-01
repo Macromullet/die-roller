@@ -1,27 +1,27 @@
 # How Roll Room works
 
-## From click to result
+Roll Room does not pick two numbers and animate dice to match. It launches rigid bodies, advances them in small steps, and reads their upward-facing sides once they settle. The renderer draws those bodies but never decides the result.
 
-1. [The app](../js/app.js) asks the physics engine to launch the selected dice with randomized positions, orientations, and velocities.
-2. The browser's animation loop feeds elapsed time into the simulation in fixed **1/240-second** steps. The active renderer draws the latest pose. **Skip animation** advances the same simulation without drawing intermediate poses.
-3. [The physics engine](../js/physics.js) waits for movement to stay below its settling thresholds. A die that rests at an angle is nudged; a die that escapes or gets stuck on the rim is dropped back into the tray.
-4. The engine finds the face whose outward normal is closest to pointing straight up. The app displays those face values, adds them for the total, and records the last six rolls.
+```text
+Roll button or Space
+    -> app: launch dice and schedule frames
+    -> physics: move bodies, resolve contacts, detect settling
+    -> camera + renderer: draw the current poses
+    -> app: read upward faces, show total, save recent rolls
+```
 
-## Physics and geometry
+| Start here | Read this to learn |
+| --- | --- |
+| [App loop and UI](app-loop.md) | How browser frames drive fixed physics steps, how the renderer is selected, and when the UI updates. |
+| [Geometry and physics](physics.md) | How a quaternion becomes a die pose, why off-center impacts create spin, and how the rail sweep prevents tunneling. |
+| [Camera and rendering](rendering.md) | How both views share a camera, how the GPU traces rounded boxes and recessed pips, and how Canvas 2D handles occlusion. |
 
-[Shared geometry](../js/geometry.js) defines the dice, numbered face mapping, and tray dimensions. Each die is a rounded box with a position, quaternion orientation, linear velocity, and angular velocity. Gravity pulls it down; contact impulses change both velocities. Felt, wood, and dice have different friction and bounce values.
+## What is shared
 
-Rail collisions check the whole rounded die against finite pieces of wood. Near a rail, the solver limits travel using both linear speed and the motion of the spinning corners, then checks the next pose before accepting it. That stops fast throws from tunneling through the wood without adding an invisible wall above the rim. Pips are visual: their cavities do not change the collision shape.
+[Geometry](../js/geometry.js) owns the tray dimensions, die size, face numbers, and pip locations. [Physics](../js/physics.js) updates the dice in place. [The app](../js/app.js) hands the latest poses to either renderer. That separation lets the app switch rendering modes without restarting a throw. The pip cavities affect appearance, not mass or collisions.
 
-The physics code does not depend on the DOM or graphics. It accepts a random function and an impact callback, so the [regression tests](../test-wall-physics.cjs) can replay seeded throws and the browser can play sounds without coupling audio to collision resolution.
+## Why classic scripts?
 
-## Drawing the tray
+The [HTML](../index.html) loads relative classic scripts with `defer`, in dependency order: geometry, physics, camera, shaders, the renderers, then the app. Each file keeps implementation details local and exposes the pieces another script needs through `RollRoom`. The shaders are JavaScript strings, not assets loaded with `fetch()`.
 
-[The camera](../js/camera.js) fits the tray and the dice to the available viewport. Both renderers use it:
-
-- The [WebGL 2 renderer](../js/ray-tracer.js) sends the pose of each die to the GPU. Its [shaders](../js/shaders.js) trace rays against the tray and dice, generate the felt and wood grain, and cut recessed pips from the dice. Moving dice use a lower render resolution when needed; still frames accumulate samples for softer shadows and cleaner edges.
-- The [Canvas 2D renderer](../js/canvas-renderer.js) projects shaded faces and clips dice behind the tray walls. It does not ray-trace materials, but uses the same poses, face values, and camera.
-
-## Loading from disk
-
-The HTML loads ordered, relative classic scripts with `defer`. They share the `RollRoom` namespace, with geometry loaded before anything that uses it and `app.js` last. The shader source is kept in a JavaScript file rather than fetched separately. This lets the same files run directly from a `file:` URL or on a static host like GitHub Pages.
+This keeps double-clicking `index.html` a supported way to run the app: native module imports and shader fetches would require different handling on `file:` URLs. The same files also work on a static host. Geometry and physics additionally expose CommonJS entry points for the [Node regression suite](../test-wall-physics.cjs).
