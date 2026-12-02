@@ -29,8 +29,12 @@
       d.p = add(d.p,mul(d.v,dt));
     }
 
-    const topFace = d => d.axes.reduce((best, a, i) => Math.abs(a[1]) > best.up
-      ? { up: Math.abs(a[1]), value: FACES[i+(a[1] < 0 ? 3 : 0)] } : best, {up: 0, value: 0});
+    const topFace = d => {
+      const up = d.axes.map(a => a[1]);
+      const local = d.shape ? d.shape.faces.map(f => dot(f.n,up)) : [...up,...up.map(x => -x)];
+      const face = local.indexOf(Math.max(...local));
+      return {up:local[face], value:d.shape ? d.shape.faces[face].value : FACES[face], face};
+    };
 
     function contact(a,b,p,n,depth,bounce,friction,kind,dt = DT) {
       const ra = sub(p,a.p), rb = b ? sub(p,b.p) : null;
@@ -78,9 +82,54 @@
         return Math.abs(along) < 1e-6 ? p : add(p,mul(axis,Math.sign(along)*CORE));
       }, d.p);
     }
+    const worldVertices = d => d.shape.vertices.map(p => add(d.p,localToWorld(d.axes,p)));
+    const worldDirections = (d, dirs) => dirs.map(p => localToWorld(d.axes,p));
+    const faceDirections = d => worldDirections(d,d.shape.faces.map(f => f.n));
+    const edgeDirections = d => worldDirections(d,d.shape.edgeDirs);
+    function projection(vertices,n) {
+      let low = Infinity, high = -Infinity;
+      for (const p of vertices) {
+        const x = dot(p,n);
+        low = Math.min(low,x); high = Math.max(high,x);
+      }
+      return [low,high];
+    }
+    function separatingAxis(a,b,axes,radius) {
+      let gap = -Infinity, normal, pa, pb;
+      for (const axis of axes) {
+        const sq = dot(axis,axis);
+        if (sq<1e-10) continue;
+        const n = mul(axis,1/Math.sqrt(sq));
+        const [lo,hi]=projection(a,n), [left,right]=projection(b,n);
+        const positive = lo-right >= left-hi;
+        const space = (positive ? lo-right : left-hi)-radius;
+        if (space>gap) {
+          gap=space; normal=positive?n:mul(n,-1);
+          pa=positive?lo:-hi; pb=positive?right:-left;
+        }
+        if (gap>.02) break;
+      }
+      return {gap,n:normal,pa,pb};
+    }
+    function supportFeature(vertices,n,at) {
+      const points = vertices.filter(p => Math.abs(dot(n,p)-at)<.004);
+      return {center:mul(points.reduce(add),1/points.length),count:points.length};
+    }
+    function polyPair(a,b,contacts) {
+      const av = worldVertices(a), bv = worldVertices(b);
+      const edges = edgeDirections(b);
+      const axes = [...faceDirections(a),...faceDirections(b),...edgeDirections(a).flatMap(u => edges.map(v => cross(u,v)))];
+      const {gap,n,pa,pb} = separatingAxis(av,bv,axes,0);
+      if (gap>.012) return;
+      const aa = supportFeature(av,n,pa), bb = supportFeature(bv,n,pb);
+      const p = aa.count<bb.count ? aa.center : bb.count<aa.count ? bb.center : mul(add(aa.center,bb.center),.5);
+      const point = add(p,mul(n,(pa+pb)*.5-dot(p,n)));
+      contacts.push(contact(a,b,point,n,-gap,.46,.39,'dice'));
+    }
     function pairContacts(a,b,contacts) {
       const delta = sub(a.p,b.p);
       if (dot(delta,delta) > 3.0) return;
+      if (a.shape && b.shape) { polyPair(a,b,contacts); return; }
       let min = Infinity, normal, face = -1;
       const axes = [...a.axes,...b.axes,...a.axes.flatMap(u => b.axes.map(v => cross(u,v)))];
       for (let i=0; i<axes.length; i++) {
@@ -126,7 +175,23 @@
     }
 
     const RAIL_ROUNDING = RADIUS+ROUND_RIM;
+    function polyRail(d,rail,limits,shape) {
+      const gap = Math.hypot(...d.p.map((p,i) => Math.max(0,Math.abs(p-rail.center[i])-limits[i]-rail.half[i])));
+      if (gap>.02) return {gap};
+      const vertices = shape.vertices ??= worldVertices(d);
+      const axes = shape.axes ??= [...AXES,...faceDirections(d),...edgeDirections(d).flatMap(u => AXES.map(v => cross(u,v)))];
+      const hit = separatingAxis(vertices,rail.vertices,axes,ROUND_RIM);
+      if (hit.gap>WALL_SKIN) return hit;
+      const {n,pa} = hit;
+      const points = vertices.flatMap(p => {
+        const depth = dot(p,n)-pa;
+        if (depth>.002) return [];
+        return [{p,n,gap:hit.gap+depth}];
+      });
+      return {...hit,points};
+    }
     function railSeparation(d,rail,limits,shape) {
+      if (d.shape) return polyRail(d,rail,limits,shape);
       const delta = sub(d.p,rail.center);
       const boxGap = delta.map((x,i) => Math.max(0,Math.abs(x)-limits[i]-rail.half[i]));
       const bounds = Math.hypot(...boxGap);
@@ -206,8 +271,9 @@
     }
     function moveWithRails(d, dt) {
       let remaining = dt;
-      const rate = () => Math.hypot(...d.v)+DIE_BOUND*Math.hypot(...d.w);
-      const reach = DIE_BOUND+rate()*dt;
+      const bound = d.shape?.radius ?? DIE_BOUND;
+      const rate = () => Math.hypot(...d.v)+bound*Math.hypot(...d.w);
+      const reach = bound+rate()*dt;
       if ((Math.abs(d.p[0])+reach<X && Math.abs(d.p[2])+reach<Z) ||
           d.p[1]-reach>WALL || d.p[1]+reach<WALL_BOTTOM) {
         moveBody(d,dt);
@@ -223,7 +289,7 @@
         if (!speed) return;
         // Distance bounds motion until contact, including the arc traveled by a spinning corner.
         const slice = Math.min(remaining,Math.max(wall.gap*.9,WALL_SLOP)/speed);
-        const pose = {p:d.p,q:d.q,axes:d.axes,v:d.v,w:d.w};
+        const pose = {p:d.p,q:d.q,axes:d.axes,v:d.v,w:d.w,shape:d.shape};
         moveBody(pose,slice);
         let next = wallsAt(pose), accepted = slice;
         if (next.gap < -WALL_SLOP) {
@@ -235,7 +301,16 @@
             if (wallsAt(pose).gap >= -WALL_SLOP) lo = mid;
             else hi = mid;
           }
-          if (lo < 1e-8) return;
+          if (lo < 1e-8) {
+            if (d.shape && next.points.length) {
+              // If a corner cannot advance within the slop, shed motion into the rail.
+              const {n} = next.points[0];
+              const speed = dot(d.v,n);
+              if (speed<0) d.v = sub(d.v,mul(n,speed));
+              d.w = mul(d.w,.65);
+            }
+            return;
+          }
           accepted = lo;
           Object.assign(pose,{p:d.p,q:d.q,axes:d.axes});
           moveBody(pose,accepted);
@@ -254,12 +329,12 @@
         d.v[1] -= 18*DT;
         d.v = mul(d.v,1-.10*DT);
         d.w = mul(d.w,1-.22*DT);
-        for (const corner of CORNERS) {
-          const p = add(d.p,localToWorld(d.axes,mul(corner,CORE)));
-          const depth = RADIUS-p[1];
+        const rounding = d.shape ? 0 : RADIUS;
+        for (const p of d.shape ? worldVertices(d) : coreVertices(d)) {
+          const depth = rounding-p[1];
           if (depth < -.015) continue;
           if (depth >= -.003) felt.add(d);
-          contacts.push(contact(d,null,sub(p,mul(AXES[1],RADIUS)),AXES[1],depth,.29,.55,'felt'));
+          contacts.push(contact(d,null,sub(p,mul(AXES[1],rounding)),AXES[1],depth,.29,.55,'felt'));
         }
         for (let j=0; j<i; j++) pairContacts(d,dice[j],contacts);
       }
@@ -273,12 +348,12 @@
         moveWithRails(d,DT);
       }
     }
-    function launch(count) {
+    function launch(count,shape) {
       const dir = random() < .5 ? 1 : -1;
       return Array.from({length:count}, (_,i) => body(
         [dir*((i-(count-1)*.5)*1.37+range(-.10,.10)), range(1.45,2.20), dir*range(1.12,1.52)],
         orientation(), [dir*range(-.1,2.5),range(-1.3,.15),-dir*range(4.0,6.6)],
-        [range(-14,14),range(-14,14),range(-14,14)]));
+        [range(-14,14),range(-14,14),range(-14,14)],shape));
     }
     function dropBackIn(dice, index) {
       const spots = [[0,0],[-1.85,-.83],[1.85,.83],[-1.85,.83],[1.85,-.83],[0,1.14],[0,-1.14]];
@@ -288,7 +363,7 @@
         return clearance(p) > clearance(best) ? p : best;
       });
       dice[index] = body([x,range(1.47,1.68),z],orientation(),
-        [range(-.62,.62),range(-.45,0),range(-.62,.62)],[range(-10,10),range(-10,10),range(-10,10)]);
+        [range(-.62,.62),range(-.45,0),range(-.62,.62)],[range(-10,10),range(-10,10),range(-10,10)],dice[index].shape);
     }
     function advance(throwState) {
       const {dice} = throwState;

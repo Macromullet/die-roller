@@ -27,8 +27,8 @@ RollRoom.geometry = (() => {
     [2*(x*z+w*y), 2*(y*z-w*x), 1-2*(x*x+y*y)]
   ];
 
-  function body(p, q, v = [0,0,0], w = [0,0,0]) {
-    return {p, q, v, w, axes: basis(q), rimTime:0};
+  function body(p, q, v = [0,0,0], w = [0,0,0], shape) {
+    return {p, q, v, w, axes: basis(q), rimTime:0, shape};
   }
 
   const CORNERS = [-1,1].flatMap(x => [-1,1].flatMap(y => [-1,1].map(z => [x,y,z])));
@@ -56,7 +56,9 @@ RollRoom.geometry = (() => {
     return out;
   }
 
-  const bodyExtent = (d,axis) => RADIUS + CORE*d.axes.reduce((s,n) => s+Math.abs(n[axis]),0);
+  const bodyExtent = (d,axis) => d.shape
+    ? Math.max(...d.shape.vertices.map(p => Math.abs(p[0]*d.axes[0][axis]+p[1]*d.axes[1][axis]+p[2]*d.axes[2][axis])))
+    : RADIUS + CORE*d.axes.reduce((s,n) => s+Math.abs(n[axis]),0);
   const coreVertices = d => CORNERS.map(c => add(d.p,localToWorld(d.axes,mul(c,CORE))));
 
   return {HALF,RADIUS,CORE,X,Z,WALL,RIM,ROUND_RIM,WALL_BOTTOM,WALL_CENTER,MAX,AXES,FACES,PIPS,PIP_SPACING,

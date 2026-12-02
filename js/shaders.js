@@ -4,6 +4,16 @@
   const {MAX,HALF,RADIUS,X,Z,WALL,RIM,ROUND_RIM,FACES,PIPS,RAILS,WALL_CENTER} = RollRoom.geometry;
   const PIP_RADIUS = .075, PIP_LIP = .024;
   const {PIP_SPACING} = RollRoom.geometry;
+  const {dice,colors} = RollRoom.diceCatalog;
+  const planeCapacity = Math.max(...Object.values(dice).map(d => d.shape?.planes.length ?? 0));
+  const faceCapacity = Math.max(...Object.values(dice).map(d => d.sides));
+  const glColor = rgb => 'vec3('+rgb.map(c => (c/255).toFixed(6)).join(',')+')';
+  const numerals = [
+    '111 101 101 101 111', '010 110 010 010 111', '111 001 111 100 111',
+    '111 001 111 001 111', '101 101 111 001 001', '111 100 111 001 111',
+    '111 100 111 101 111', '111 001 010 010 010', '111 101 111 101 111',
+    '111 101 111 001 111'
+  ].map(pattern => parseInt([...pattern.replaceAll(' ','')].reverse().join(''),2));
 
   const vertexSource = `#version 300 es
 void main() {
@@ -16,6 +26,11 @@ uniform vec2 size, aim;
 uniform vec3 centers[${MAX}];
 uniform mat3 rotations[${MAX}];
 uniform int count, sampleIndex;
+uniform int dieMode, planeCount, faceCount;
+uniform vec4 diePlanes[${planeCapacity}];
+uniform vec4 labels[${faceCapacity}];
+uniform vec3 labelRight[${faceCapacity}], labelUp[${faceCapacity}];
+uniform float inkSize;
 uniform float weight, focal;
 uniform vec3 eye, forward, right, up, backdrop;
 out vec4 color;
@@ -27,6 +42,8 @@ out vec4 color;
   const vec3 LIGHT = vec3(-3.8,6.2,2.4);
   const int faces[6] = int[6](${FACES.join(',')});
   const int masks[7] = int[7](${PIPS.map(p => p.reduce((m,i) => m | 1<<i,0)).join(',')});
+  const vec3 faceColors[6] = vec3[6](${colors.map(c => glColor(c.rgb)).join(',')});
+  const int digits[10] = int[10](${numerals.join(',')});
 
 struct Hit { float t; vec3 n; vec3 p; int part; };
 struct Surface { vec3 base; float rough; float glaze; vec3 n; };
@@ -82,9 +99,12 @@ void box(inout Hit best, vec3 o, vec3 d, vec3 c, vec3 h, float r, int part, bool
   vec3 p = o+d*t-c;
   best = Hit(t,detail ? boxNormal(p,h,r) : vec3(0),p,part);
 }
-bool pipCenter(vec3 p, out int axis, out vec3 center) {
+int cubeAxis(vec3 p) {
   vec3 a = abs(p);
-  axis = a.x >= max(a.y,a.z) ? 0 : (a.y >= a.z ? 1 : 2);
+  return a.x >= max(a.y,a.z) ? 0 : (a.y >= a.z ? 1 : 2);
+}
+bool pipCenter(vec3 p, out int axis, out vec3 center) {
+  axis = cubeAxis(p);
   int u = (axis+1)%3, v = (axis+2)%3;
   float f = sign(p[axis]);
   float spacing = ${PIP_SPACING};
@@ -98,6 +118,24 @@ bool pipCenter(vec3 p, out int axis, out vec3 center) {
   center[u] = float(ij.x)*spacing;
   center[v] = float(ij.y)*spacing;
   return true;
+}
+float polyRay(vec3 ro,vec3 rd,float limit,out int side) {
+  float lo = .001, hi = limit;
+  side = -1;
+  for (int j=0; j<${planeCapacity}; j++) {
+    if (j>=planeCount) break;
+    vec4 plane = diePlanes[j];
+    float speed = dot(plane.xyz,rd), gap = plane.w-dot(plane.xyz,ro);
+    if (abs(speed)<1e-6) {
+      if (gap<0.0) return FAR;
+    } else {
+      float t = gap/speed;
+      if (speed<0.0 && t>=lo) { lo=t; side=j; }
+      if (speed>0.0) hi=min(hi,t);
+      if (lo>hi) return FAR;
+    }
+  }
+  return side<0 ? FAR : lo;
 }
 bool pipCut(vec3 o, vec3 d, inout float t, vec3 p, out vec3 n) {
   int axis;
@@ -146,14 +184,26 @@ Hit trace(vec3 o, vec3 d, float limit, bool detail) {
     if (dot(dp,dp)-along*along > 3.0*H*H || -along+.91 < 0.0) continue;
     mat3 rotation = rotations[i], inv = transpose(rotation);
     vec3 ro = inv*dp, rd = inv*d;
-    if (!detail && max(abs(ro.x),max(abs(ro.y),abs(ro.z))) < H && exitsPip(ro,rd)) continue;
+    if (dieMode == 2) {
+      int side;
+      t = polyRay(ro,rd,hit.t,side);
+      if (t<hit.t && side>=0) hit = Hit(t,rotation*diePlanes[side].xyz,ro+rd*t,side<faceCount ? 10+side : 6);
+      continue;
+    }
+    if (dieMode==0 && !detail && max(abs(ro.x),max(abs(ro.y),abs(ro.z))) < H && exitsPip(ro,rd)) continue;
     t = roundedRay(ro,rd,vec3(H),R,hit.t);
     if (t >= hit.t) continue;
     vec3 p = ro+rd*t, n = vec3(0);
     int part = 4;
     if (detail) {
-      if (pipCut(ro,rd,t,p,n)) { p = ro+rd*t; part = 5; }
-      else n = boxNormal(p,vec3(H),R);
+      if (dieMode==0 && pipCut(ro,rd,t,p,n)) { p = ro+rd*t; part = 5; }
+      else {
+        n = boxNormal(p,vec3(H),R);
+        if (dieMode==1) {
+          int a = cubeAxis(p);
+          part = 10+a+(p[a]<0.0 ? 3 : 0);
+        }
+      }
     }
     if (t < hit.t) hit = Hit(t,rotation*n,p,part);
   }
@@ -189,6 +239,25 @@ Surface material(Hit h, vec3 p) {
   }
   float cloud = noise(h.p.xy*13.0+h.p.z*4.6)*noise(h.p.yz*6.0);
   vec3 ivory = vec3(.82,.723,.565)*(.94+cloud*.11);
+  if (id>=10 && dieMode==1) {
+    return Surface(pow(faceColors[id-10],vec3(2.2)),.32,.36,h.n);
+  }
+  if (id>=10 && dieMode==2) {
+    int face = id-10, number = int(labels[face].w);
+    vec3 local = h.p-labels[face].xyz;
+    vec2 g = vec2(dot(local,labelRight[face]),dot(local,labelUp[face]))/inkSize;
+    int digit = number;
+    if (number>=10) {
+      digit = g.x<0.0 ? number/10 : number%10;
+      g.x += g.x<0.0 ? .43 : -.43;
+    }
+    if (abs(g.x)<.37 && abs(g.y)<.62) {
+      vec2 cell = (g/vec2(.74,-1.24)+.5)*vec2(3,5);
+      ivec2 ij = ivec2(floor(cell));
+      int bit = ij.y*3+ij.x;
+      if ((digits[digit] & (1<<bit)) != 0) ivory *= .025;
+    }
+  }
   if (id == 5) {
     float lip = H-max(abs(h.p.x),max(abs(h.p.y),abs(h.p.z)));
     return Surface(mix(ivory,vec3(.017,.014,.011),smoothstep(.002,.011,lip)),.42,.09,h.n);

@@ -19,6 +19,8 @@ canvas { position: absolute; width: 100%; height: 100%; display: block; }
 .controls { padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--cp-border); }
 .quantity, .actions, .stepper { display: flex; gap: 8px; align-items: center; }
 .quantity { gap: 12px; font-size: .83rem; font-weight: 600; }
+.quantity select { min-height: 44px; max-width: 90px; border: 1px solid var(--cp-border); border-radius: .625rem; padding: 0 6px; background: var(--cp-surface); color: var(--cp-text); font: inherit; }
+.quantity select:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 3px; }
 .stepper { gap: 0; border: 1px solid var(--cp-border); border-radius: .625rem; overflow: hidden; }
 .stepper button, .icon, .primary { border-radius: .625rem; min-height: 44px; }
 .stepper button { width: 38px; border: 0; background: transparent; font-size: 1.12rem; }
@@ -40,6 +42,12 @@ kbd { border: 1px solid currentColor; border-radius: 4px; padding: 1px 4px; opac
 .result-foot { min-height: 36px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--cp-text-muted); font-size: .81rem; }
 .pips { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 2px; width: 30px; height: 30px; padding: 5px; background: var(--cp-accent-soft); color: var(--cp-accent); border-radius: .375rem; }
 .pip { border-radius: 50%; background: currentColor; }
+.total[hidden] { display: none; }
+.total[hidden] + .result-foot { grid-column: 1 / -1; margin-top: 6px; }
+.face-number, .face-color { padding: 4px 8px; border: 1px solid var(--cp-border); border-radius: .375rem; color: var(--cp-text); }
+.face-number { font-weight: 650; }
+.face-color { display: flex; align-items: center; gap: 6px; }
+.face-swatch { width: .75rem; height: .75rem; border-radius: 50%; border: 1px solid var(--cp-border-strong); }
 .ledger { padding: 16px 20px 20px; flex: 1; }
 .ledger-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .ledger-head button { background: transparent; border: 0; padding: 4px; color: var(--cp-text-muted); text-decoration: underline; font-size: .74rem; }
@@ -74,7 +82,11 @@ kbd { border: 1px solid currentColor; border-radius: 4px; padding: 1px 4px; opac
   .pips { width: 26px; height: 26px; }
 }
 @media (max-width: 350px) {
-  .quantity > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .controls, .actions, .quantity { gap: 4px; }
+  .quantity select { width: 64px; padding-inline: 3px; }
+  .stepper button { width: 28px; }
+  .stepper output { min-width: 20px; }
+  .primary { min-width: 76px; padding-inline: 6px; font-size: .85rem; }
 }
 @media (max-height: 560px) {
   .intro { padding-block: 8px; }

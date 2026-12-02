@@ -1,20 +1,26 @@
 'use strict';
 
 (() => {
-  const {MAX,HALF,PIPS,clamp,randomBetween,body} = RollRoom.geometry;
+  const {MAX,HALF,PIPS,clamp,randomBetween,body,bodyExtent} = RollRoom.geometry;
+  const {dice:catalog,colors} = RollRoom.diceCatalog;
   const {DT,advance,launch,topFace} = RollRoom.createPhysics({onImpact:impact});
   const {rayTracer,canvasRenderer} = RollRoom;
   const $ = id => document.getElementById(id);
   const scene = $('scene');
+  const picker = $('die-type');
+  for (const [id,die] of Object.entries(catalog)) picker.add(new Option(die.label,id));
 
-  let count = 2, rollState = null, frameId = 0, lastFrame = 0, remainder = 0, sample = 0;
+  let count = 2, dieType = 'd6', rollState = null, frameId = 0, lastFrame = 0, remainder = 0, sample = 0;
   const yaw = a => [0,Math.sin(a/2),0,Math.cos(a/2)];
   function staged(n) {
     return Array.from({length:n}, (_,i) => {
       const a = (i%2 ? -.38 : .32), q = yaw(a);
       const [x,y,z,w] = q, c = Math.SQRT1_2, s = (i%2 ? -1 : 1)*c;
-      return body([(i-(n-1)*.5)*1.46,HALF,i%2 ? -.51 : .44],
-        i%2 ? [x*c+w*s,y*c+z*s,z*c-y*s,w*c-x*s] : [x*c+y*s,y*c-x*s,z*c+w*s,w*c-z*s]);
+      const d = body([(i-(n-1)*.5)*1.46,HALF,i%2 ? -.51 : .44],
+        i%2 ? [x*c+w*s,y*c+z*s,z*c-y*s,w*c-x*s] : [x*c+y*s,y*c-x*s,z*c+w*s,w*c-z*s],
+        undefined,undefined,catalog[dieType].shape);
+      if (d.shape) d.p[1] = bodyExtent(d,1);
+      return d;
     });
   }
   let dice = staged(count);
@@ -47,18 +53,22 @@
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(stored)) recentRolls = stored
-      .filter(r => Array.isArray(r) && r.length > 0 && r.length <= MAX &&
-        r.every(n => Number.isInteger(n) && n >= 1 && n <= 6)).slice(0,6);
+      .map(r => Array.isArray(r) ? {type:'d6',values:r} : r)
+      .filter(r => r && Object.hasOwn(catalog,r.type) && Array.isArray(r.values) &&
+        r.values.length>0 && r.values.length<=MAX && r.values.every(n =>
+          Number.isInteger(n) && (r.type==='color' ? n>=0 && n<colors.length : n>=1 && n<=catalog[r.type].sides)))
+      .slice(0,6);
   } catch { /* Local storage may be unavailable for file URLs. */ }
   const total = values => values.reduce((a,b) => a+b,0);
   function renderHistory() {
     $('empty').hidden = recentRolls.length > 0;
     $('clear').disabled = recentRolls.length === 0;
     $('history').tabIndex = recentRolls.length ? 0 : -1;
-    $('history').replaceChildren(...recentRolls.map(values => {
+    $('history').replaceChildren(...recentRolls.map(({type,values}) => {
       const row = document.createElement('li'), split = document.createElement('span'), sum = document.createElement('strong');
-      split.textContent = values.join(' + ');
-      sum.textContent = total(values);
+      const color = type==='color';
+      split.textContent = color ? values.map(i=>colors[i].name).join(', ') : values.join(' + ');
+      sum.textContent = color ? catalog.color.label : type==='d6' ? total(values) : catalog[type].label+' · '+total(values);
       row.append(split,sum);
       return row;
     }));
@@ -68,9 +78,22 @@
     renderHistory();
   }
   function showResult(values) {
-    $('total').value = total(values);
+    $('total').value = dieType==='color' ? '' : total(values);
     $('result').replaceChildren(...values.map(n => {
+      if (dieType==='color') {
+        const chip = document.createElement('span'), swatch = document.createElement('span');
+        chip.className = 'face-color';
+        swatch.className = 'face-swatch';
+        swatch.style.backgroundColor = colors[n].hex;
+        chip.append(swatch,colors[n].name);
+        return chip;
+      }
       const tile = document.createElement('span');
+      if (dieType!=='d6') {
+        tile.className = 'face-number';
+        tile.textContent = n;
+        return tile;
+      }
       tile.className = 'pips';
       tile.setAttribute('role','img');
       tile.setAttribute('aria-label',String(n));
@@ -127,6 +150,10 @@
   });
   function controlState() {
     $('count').value = count;
+    picker.disabled = Boolean(rollState);
+    const color = dieType==='color';
+    $('result-heading').textContent = color ? 'Roll colors' : 'Roll total';
+    $('total').hidden = color;
     $('less').disabled = Boolean(rollState) || count === 1;
     $('more').disabled = Boolean(rollState) || count === MAX;
     $('roll').setAttribute('aria-disabled',String(Boolean(rollState)));
@@ -148,23 +175,26 @@
       while (remainder >= DT && rollState) {
         remainder -= DT;
         if (advance(rollState)) {
-          const values = dice.map(d => topFace(d).value);
+          const values = dice.map(d => {
+            const result = topFace(d);
+            return dieType==='color' ? result.face : result.value;
+          });
           rollState = null;
           showResult(values);
-          recentRolls = [values,...recentRolls].slice(0,6);
+          recentRolls = [{type:dieType,values},...recentRolls].slice(0,6);
           saveHistory();
           controlState();
           sample = 0;
         }
       }
-      if (rollState && !skipMotion.checked) renderer.draw(dice,-1,now);
+      if (rollState && !skipMotion.checked) renderer.draw(dice,-1,now,dieType);
     }
-    if (!rollState && sample < renderer.samples) renderer.draw(dice,sample++,now);
+    if (!rollState && sample < renderer.samples) renderer.draw(dice,sample++,now,dieType);
     if (rollState || sample < renderer.samples) schedule();
   }
   function roll() {
     if (rollState) return;
-    dice = launch(count);
+    dice = launch(count,catalog[dieType].shape);
     rollState = {dice,quiet:0};
     lastFrame = remainder = 0;
     $('total').value = '—';
@@ -172,15 +202,23 @@
     controlState();
     schedule();
   }
-  function changeCount(delta) {
-    if (rollState) return;
-    count = clamp(count+delta,1,MAX);
+  function resetTray() {
     dice = staged(count);
     $('total').value = '—';
     $('result').textContent = 'The tray is ready.';
     controlState();
     invalidate();
   }
+  function changeCount(delta) {
+    if (rollState) return;
+    count = clamp(count+delta,1,MAX);
+    resetTray();
+  }
+  picker.addEventListener('change',() => {
+    if (rollState || !Object.hasOwn(catalog,picker.value)) return;
+    dieType = picker.value;
+    resetTray();
+  });
   $('less').addEventListener('click',() => changeCount(-1));
   $('more').addEventListener('click',() => changeCount(1));
   $('roll').addEventListener('click',roll);

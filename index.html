@@ -68,6 +68,7 @@ html[data-theme="dark"] {
 </style>
 <link rel="stylesheet" href="styles.css">
 <script defer src="js/geometry.js"></script>
+<script defer src="js/dice-catalog.js"></script>
 <script defer src="js/physics.js"></script>
 <script defer src="js/camera.js"></script>
 <script defer src="js/shaders.js"></script>
@@ -83,12 +84,12 @@ html[data-theme="dark"] {
   <main>
     <div class="intro">
       <h1>Roll the dice.</h1>
-      <p>Ivory dice, green felt, and a lacquered walnut tray.</p>
+      <p>Roll your dice on green felt in a lacquered walnut tray.</p>
     </div>
     <div class="layout">
       <section class="table" aria-label="Dice tray">
         <div class="controls">
-          <div class="quantity"><span id="quantity">Dice</span><div class="stepper" role="group" aria-labelledby="quantity">
+          <div class="quantity"><select id="die-type" aria-label="Die type"></select><div class="stepper" role="group" aria-label="Dice quantity">
             <button type="button" id="less" aria-label="Fewer dice">&#8722;</button><output id="count" aria-label="Dice count">2</output><button type="button" id="more" aria-label="More dice">+</button>
           </div></div>
           <div class="actions">
@@ -107,7 +108,7 @@ html[data-theme="dark"] {
       </section>
       <aside class="panel" aria-label="Roll results">
         <section class="result" aria-live="polite" aria-atomic="true">
-          <h2>Roll total</h2>
+          <h2 id="result-heading">Roll total</h2>
           <output class="total" id="total" aria-label="Roll total">&mdash;</output>
           <div class="result-foot" id="result">The tray is ready.</div>
         </section>
