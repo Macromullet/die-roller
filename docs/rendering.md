@@ -17,6 +17,8 @@ Both renderers get world-space centers and the three rotated axes of each die. T
 3. **Cut the pips.** `pipCenter()` uses the face and its pip mask to locate a candidate cavity. When a ray hits inside the pip's opening, `pipCut()` advances it to the inner surface of a sphere and uses the inward-facing cavity normal. The divot is part of the shading geometry, not a dot painted on the face.
 4. **Shade the hit.** World-space noise makes the felt nap and the walnut grain without image textures. Visibility rays toward an area light provide shadows; shiny surfaces also use a reflection ray. This is a bounded real-time renderer with approximate lighting, not a full multi-bounce path tracer.
 
+The color cube keeps the rounded-box intersection and uses its face direction to look up a color instead of cutting pips. For D8 through D20, the shader clips the ray against the catalog's convex planes. If it hits a numbered face rather than a bevel, it projects the value onto that face's local two-dimensional basis.
+
 During movement, the renderer can reduce internal resolution if frames are slow, while keeping the canvas the same size on the page. A still frame starts with sample zero, then blends jittered samples into the framebuffer for cleaner edges and softer shadows. Resize and roll completion reset accumulation so it doesn't mix unrelated views.
 
 ## Canvas 2D: polygons and clipping

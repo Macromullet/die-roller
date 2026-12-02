@@ -4,6 +4,7 @@
   const {X,Z,RIM,WALL,WALL_BOTTOM,HALF,RADIUS,CORE,AXES,FACES,PIPS,PIP_SPACING,CORNERS,EDGES,
     unit,mul,add,sub,dot,cross,clip,coreVertices,localToWorld} = RollRoom.geometry;
   const {EYE,FORWARD,cameraSlope,cameraFrame} = RollRoom.camera;
+  const {colors} = RollRoom.diceCatalog;
 
   function canvasRenderer(canvas) {
     const ctx = canvas.getContext('2d');
@@ -14,7 +15,7 @@
     }
     return {
       label: 'Compatibility view', samples: 1,
-      draw(dice) {
+      draw(dice, sample, now, type = 'd6') {
         const bounds = canvas.getBoundingClientRect();
         const width = Math.max(1,Math.round(bounds.width*devicePixelRatio));
         const height = Math.max(1,Math.round(bounds.height*devicePixelRatio));
@@ -50,10 +51,10 @@
         ctx.fill();
         ctx.restore();
         const walls = [], faces = [];
-        function visibleFace(list, points, rgb, n, pips = []) {
+        function visibleFace(list, points, rgb, n, pips = [], label) {
           const center = mul(points.reduce(add),1/points.length);
           if (dot(n,sub(EYE,center)) <= 0) return;
-          list.push({points,rgb,n,z:dot(center,FORWARD),shade:.60+.48*Math.max(0,dot(n,light)),pips});
+          list.push({points,rgb,n,z:dot(center,FORWARD),shade:.60+.48*Math.max(0,dot(n,light)),pips,label});
         }
         // The compatibility wall uses the collider's outer envelope, without its small roundover.
         const outer = quad(X+RIM,Z+RIM,WALL), inner = quad(X,Z,WALL);
@@ -79,7 +80,24 @@
         }
         ctx.restore();
         for (const d of dice) {
-          const ivory = [248,230,196], vertices = coreVertices(d);
+          const ivory = [248,230,196];
+          const toWorld = p => add(d.p,localToWorld(d.axes,p));
+          if (d.shape) {
+            for (const [i,face] of d.shape.bevelFaces.entries()) {
+              if (face.polygon.length<3) continue;
+              const numbered = d.shape.faces[i];
+              const label = numbered && {
+                center:toWorld(numbered.center), right:toWorld(add(numbered.center,mul(numbered.u,d.shape.inkSize))),
+                up:toWorld(add(numbered.center,mul(numbered.v,d.shape.inkSize))), value:numbered.value
+              };
+              visibleFace(faces,face.polygon.map(toWorld),ivory,localToWorld(d.axes,face.n),[],label);
+            }
+            continue;
+          }
+          const vertices = coreVertices(d), coloredDie = type==='color';
+          const shadeFor = (axis,sign) => coloredDie ? colors[axis+(sign<0 ? 3 : 0)].rgb : ivory;
+          const blendFaces = (i,axes) => coloredDie ? axes.map(axis => shadeFor(axis,CORNERS[i][axis]))
+            .reduce(add).map(channel => channel/axes.length) : ivory;
           const offsets = d.axes.map(axis => mul(axis,RADIUS));
           const bevelVertex = (i,axis) => add(vertices[i],mul(offsets[axis],CORNERS[i][axis]));
           for (let face=0; face<6; face++) {
@@ -89,22 +107,22 @@
               return add(d.p,localToWorld(d.axes,p));
             };
             const points = [at(-CORE,-CORE),at(CORE,-CORE),at(CORE,CORE),at(-CORE,CORE)];
-            const pips = PIPS[FACES[face]].map(i => {
+            const pips = (coloredDie ? [] : PIPS[FACES[face]]).map(i => {
               const x = (i%3-1)*PIP_SPACING, y = (Math.floor(i/3)-1)*PIP_SPACING;
               return Array.from({length:12},(_,k) => {
                 const a = k*Math.PI/6;
                 return at(x+.07*Math.cos(a),y+.07*Math.sin(a));
               });
             });
-            visibleFace(faces,points,ivory,mul(d.axes[a],dir),pips);
+            visibleFace(faces,points,shadeFor(a,dir),mul(d.axes[a],dir),pips);
           }
           for (const [i,axis] of EDGES) {
             const j = i+(4>>axis), a = (axis+1)%3, b = (axis+2)%3;
             const n = unit(add(mul(d.axes[a],CORNERS[i][a]),mul(d.axes[b],CORNERS[i][b])));
-            visibleFace(faces,[bevelVertex(i,a),bevelVertex(j,a),bevelVertex(j,b),bevelVertex(i,b)],ivory,n);
+            visibleFace(faces,[bevelVertex(i,a),bevelVertex(j,a),bevelVertex(j,b),bevelVertex(i,b)],blendFaces(i,[a,b]),n);
           }
           for (let i=0; i<CORNERS.length; i++) {
-            visibleFace(faces,AXES.map((_,axis)=>bevelVertex(i,axis)),ivory,unit(sub(vertices[i],d.p)));
+            visibleFace(faces,AXES.map((_,axis)=>bevelVertex(i,axis)),blendFaces(i,[0,1,2]),unit(sub(vertices[i],d.p)));
           }
         }
         walls.sort((a,b) => b.z-a.z);
@@ -123,7 +141,7 @@
           return {origin:points[0],n,edges};
         });
         faces.sort((a,b) => b.z-a.z);
-        for (const {points,rgb,shade,pips} of faces) {
+        for (const {points,rgb,shade,pips,label} of faces) {
           ctx.save();
           for (const {origin,n,edges} of occluders) {
             let hidden = clip(points,n,origin,0);
@@ -141,6 +159,15 @@
           path(points); ctx.fill();
           ctx.fillStyle = '#26211d';
           for (const pip of pips) { path(pip); ctx.fill(); }
+          if (label) {
+            const [x,y] = project(label.center), [rx,ry] = project(label.right), [ux,uy] = project(label.up);
+            path(points); ctx.clip();
+            ctx.transform(rx-x,ry-y,x-ux,y-uy,x,y);
+            ctx.font = 'bold 1.65px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label.value,0,0,1.55);
+          }
           ctx.restore();
         }
       }

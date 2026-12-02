@@ -18,10 +18,10 @@ Roll button or Space
 
 ## What is shared
 
-[Geometry](../js/geometry.js) owns the tray dimensions, die size, face numbers, and pip locations. [Physics](../js/physics.js) updates the dice in place. [The app](../js/app.js) hands the latest poses to either renderer. That separation lets the app switch rendering modes without restarting a throw. The pip cavities affect appearance, not mass or collisions.
+[Geometry](../js/geometry.js) owns the tray dimensions, D6 face numbers, and pip locations. The [dice catalog](../js/dice-catalog.js) defines the original color palette and the polyhedral faces, edges, and bevel planes. [Physics](../js/physics.js) updates the dice in place. [The app](../js/app.js) hands the latest poses to either renderer. That separation lets the app switch rendering modes without restarting a throw. The pip cavities affect appearance, not mass or collisions.
 
 ## Why classic scripts?
 
-The [HTML](../index.html) loads relative classic scripts with `defer`, in dependency order: geometry, physics, camera, shaders, the renderers, then the app. Each file keeps implementation details local and exposes the pieces another script needs through `RollRoom`. The shaders are JavaScript strings, not assets loaded with `fetch()`.
+The [HTML](../index.html) loads relative classic scripts with `defer`, in dependency order: geometry, dice catalog, physics, camera, shaders, the renderers, then the app. Each file keeps implementation details local and exposes the pieces another script needs through `RollRoom`. The shaders are JavaScript strings, not assets loaded with `fetch()`.
 
 This keeps double-clicking `index.html` a supported way to run the app: native module imports and shader fetches would require different handling on `file:` URLs. The same files also work on a static host. Geometry and physics additionally expose CommonJS entry points for the [Node regression suite](../test-wall-physics.cjs).

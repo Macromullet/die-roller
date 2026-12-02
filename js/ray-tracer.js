@@ -4,6 +4,7 @@
   const {MAX} = RollRoom.geometry;
   const {EYE,FORWARD,RIGHT,UP,cameraFrame} = RollRoom.camera;
   const {vertexSource,fragmentSource} = RollRoom.shaders;
+  const {dice:catalog} = RollRoom.diceCatalog;
 
   function themeSurface() {
     const c = getComputedStyle(document.documentElement).getPropertyValue('--cp-surface-soft').trim();
@@ -26,7 +27,8 @@
     if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
     gl.deleteShader(vert);
     gl.deleteShader(frag);
-    const names = ['size','aim','centers[0]','rotations[0]','count','sampleIndex','weight','focal','eye','forward','right','up','backdrop'];
+    const names = ['size','aim','centers[0]','rotations[0]','count','sampleIndex','weight','focal','eye','forward','right','up','backdrop',
+      'dieMode','planeCount','faceCount','diePlanes[0]','labels[0]','labelRight[0]','labelUp[0]','inkSize'];
     const uniforms = Object.fromEntries(names.map(name => [name,gl.getUniformLocation(program,name)]));
     const centers = new Float32Array(MAX*3), rotations = new Float32Array(MAX*9);
     const frame = gl.createFramebuffer(), texture = gl.createTexture();
@@ -41,10 +43,10 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    let w = 0, h = 0, scale = .88, slow = 0, previousMotion = 0;
+    let w = 0, h = 0, scale = .88, slow = 0, previousMotion = 0, previousType;
     return {
       label: 'Ray-traced', samples: 12,
-      draw(dice, sample, now) {
+      draw(dice, sample, now, type = 'd6') {
         if (sample < 0 && previousMotion) {
           if (now-previousMotion > 25) slow++;
           else slow = Math.max(0,slow-1);
@@ -74,6 +76,20 @@
         gl.uniform3fv(uniforms['centers[0]'],centers);
         gl.uniformMatrix3fv(uniforms['rotations[0]'],false,rotations);
         gl.uniform1i(uniforms.count,dice.length);
+        if (previousType !== type) {
+          previousType = type;
+          const shape = catalog[type].shape;
+          gl.uniform1i(uniforms.dieMode,shape ? 2 : type==='color' ? 1 : 0);
+          if (shape) {
+            gl.uniform1i(uniforms.planeCount,shape.planes.length);
+            gl.uniform1i(uniforms.faceCount,shape.faces.length);
+            gl.uniform4fv(uniforms['diePlanes[0]'],shape.planes.flatMap(p => [...p.n,p.h]));
+            gl.uniform4fv(uniforms['labels[0]'],shape.faces.flatMap(f => [...f.center,f.value]));
+            gl.uniform3fv(uniforms['labelRight[0]'],shape.faces.flatMap(f => f.u));
+            gl.uniform3fv(uniforms['labelUp[0]'],shape.faces.flatMap(f => f.v));
+            gl.uniform1f(uniforms.inkSize,shape.inkSize);
+          }
+        }
         gl.uniform1i(uniforms.sampleIndex,sample);
         gl.uniform1f(uniforms.weight,1/(1+Math.max(0,sample)));
         if (sample > 0) gl.enable(gl.BLEND);

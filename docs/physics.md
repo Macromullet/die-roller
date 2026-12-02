@@ -8,7 +8,9 @@ World Y points up; the felt plane is at `y = 0`. A die's `p` is its center, `q` 
 
 The collider is a cube core expanded by a rounding radius. Its half-width is `CORE + RADIUS`. For example, `bodyExtent(d, 1)` projects the rotated core onto the world Y axis and adds the radius. Subtract it from the center's Y coordinate to find the body's lowest point, even when a corner points down.
 
-**Scoring uses orientation, not position.** `topFace()` finds the rotated axis whose Y component has the largest absolute value. The sign selects the positive or negative face, and `FACES` maps that direction to a pip value. At the identity orientation, local +Y points up and the result is 1.
+**Scoring uses orientation, not position.** `topFace()` compares the face normals with world up. Cubes use their three signed axes. At the identity orientation, local +Y points up: the numbered cube reads 1, and the color cube reads Pink. Polyhedral dice use the face normals and values from the catalog.
+
+The rounded cube keeps its existing collider. The other dice use their own unbeveled convex hulls for collision and scoring; the renderers trim those hulls along their edges and vertices to show bevels. One throw uses one die type.
 
 ## Why a hit changes spin
 
@@ -21,7 +23,7 @@ lever arm      = contact point - die center
 
 An impulse pushes along the contact normal and also changes angular velocity through that lever arm. A corner hit can therefore flip a die rather than merely reversing its direction. A second impulse acts across the surface, limited by friction and the normal impulse. The solver iterates through contacts because correcting one point on a face can affect another. Felt adds rolling resistance after contact resolution.
 
-The felt plane tests rounded core corners against a flat surface. Die pairs first check separation along the faces' normals and the cross products of edge directions. If no axis separates them enough, the solver builds contacts by clipping a face or finding closest points on two edges, depending on the selected axis.
+The felt plane tests rounded core corners or polyhedral vertices against a flat surface. Die pairs first check separation along face normals and cross products of edge directions. Cube pairs build contacts by clipping a face or finding closest points on two edges; polyhedral pairs use their support features on the selected axis.
 
 ## How fast dice stay inside solid wood
 
