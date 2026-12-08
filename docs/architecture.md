@@ -165,3 +165,83 @@ Apple documentation consulted through Xcode DocumentationSearch:
 - [ModelComponent](https://developer.apple.com/documentation/realitykit/modelcomponent): entity rendering with meshes/materials.
 
 The local Apple SwiftUI specialist guidance also informed the Observation proposal. API availability and isolation signatures must be checked again at implementation against the chosen deployment targets.
+
+## 6. Interactive device mode — approved direction
+
+User direction: the phone becomes a closed dice container. The screen is its
+floor; its edges are side walls, and an invisible lid at a chosen depth prevents
+dice escaping toward the viewer. Dice may bounce above the screen plane and
+rest against a side wall when the phone is tilted. Standard tray mode remains
+the default and the Mac experience. Offer interactive mode only on supported
+iPhone/iPad hardware with available device motion; capability-check at runtime.
+
+Use Core Motion processed device-motion gravity and userAcceleration to drive
+RealityKit. Keep the container/camera in device-local coordinates. Transform
+sensor axes into scene coordinates consistently with screen orientation and
+convert acceleration units to the chosen physical scale. Tilt changes gravity;
+shaking introduces apparent acceleration opposite the container's translation.
+Do not double-count gravity by using total accelerometer readings as an extra
+shake force. Never estimate position by continuously integrating noisy sensors.
+
+Start with gravity and translational shaking, filtered with bounded acceleration
+and timestamp-aware sampling. Rotational inertial effects require rotationRate
+and additional modeling; gravity alone does not reproduce all rapid rotations.
+Evaluate that refinement on hardware rather than claiming perfect physical
+fidelity. RealityKit remains the collision solver; isolate Core Motion in Platform
+and pass value samples into a small, testable motion-to-scene mapping.
+
+Mode-specific policy is essential: the reference recovery code must not rethrow
+a die merely because it rests against a wall or lid. Standard tray scoring uses
+world-up; interactive mode introduces a changing gravity direction and a viewer
+normal that may not agree. Approved UX: allow free continuous motion,
+then record a result only once the phone returns sufficiently face-up and both
+the device and dice settle. Re-arm after meaningful motion, so a quiet box does
+not append the same result repeatedly. The user approved this scoring rule on 7 December 2026; implementation is pending.
+
+Stop sensor updates on deactivation and scene closure; reset stale sample/filter
+state on resume. Changing mode cancels an unfinished roll without scoring it.
+Preserve selections/history. Keep controls out of the interactive play area or
+place them in an overlay whose footprint does not alter physical walls. Confirm
+screen-edge geometry versus safe-area/UI placement during the prototype.
+
+Implementation order: complete standard RealityKit tray first, then add a
+separate interactive-mode milestone. Use recorded/synthetic motion for transform,
+filtering and scoring-policy tests; use physical hardware for feel, latency,
+shake behavior and wall/lid containment. Simulator tests cannot establish those
+properties. Minimum deployment versions remain a review decision.
+
+Apple sources checked through Xcode DocumentationSearch:
+- [CMDeviceMotion](https://developer.apple.com/documentation/coremotion/cmdevicemotion): gravity, user acceleration and rotation data.
+- [Gravity](https://developer.apple.com/documentation/coremotion/cmdevicemotion/gravity): gravity is expressed in the device reference frame.
+- [ForceEffectComponent](https://developer.apple.com/documentation/realitykit/forceeffectcomponent): native force application options, subject to deployment availability.
+
+## 7. Material and lighting direction — 8 December 2026
+
+User requested a realistic lacquered wood box with felt, rounded dice, recessed
+pips and lighting that emphasizes physical materials. The first art pass uses
+RealityKit physically based materials: procedural wood color with clearcoat,
+felt color/normal maps at high roughness, ivory with a polished coating, dark pip
+interiors and brass rim inlay. A warm shadow-casting directional key, cooler point
+fill and procedurally generated studio image-based light provide illumination
+and broad specular reflections. This is real-time PBR and shadow mapping, not
+hardware ray tracing or path tracing; no supported full-ray-tracing toggle was
+found in the RealityView API search. No third-party renderer was introduced.
+
+D6 visuals now use a custom rounded surface mesh with actual concave pip bowls.
+The mesh is built once per scene and shared among dice. Face labeling still comes
+from the reference-tested catalog. Visual recesses do not become physical holes:
+the current collision shape remains a simple box, preserving the existing solver
+setup until rounded convex collision behavior is characterized. This difference
+is deliberate and must not be represented as exact physical geometry parity.
+
+The screen now emphasizes the tray above its controls, with a dark green table
+palette, warm ivory type, gold accents and a side panel at wider window sizes.
+The art direction currently opts into dark appearance; automatic light appearance
+and a full accessibility audit remain future work. Static display dice populate
+the ready tray without creating a result or history record.
+
+Concepts: surface normals define light response; changing a normal map suggests
+fine fibers but cannot change an object's outline. The rounded silhouette and pip
+depressions therefore use vertices. Clearcoat adds a glossy layer over the wood's
+base response; roughness controls how broad highlights become. Environment light
+supplies reflection content even when the camera background stays plain.

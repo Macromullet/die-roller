@@ -28,3 +28,23 @@ These fixtures characterize orientation scoring, not native collision behavior,
 settling time, fairness, rendering, or bitwise-identical simulation trajectories.
 Invalid quaternion handling and scale normalization are native robustness rules,
 covered separately from the reference corpus.
+
+## History loading
+
+`history-loading.json` contains 23 scenarios evaluated by the original history
+loader excerpt from `web/js/app.js`. The exporter locates that exact source block
+and runs it with a supplied local-storage value in Node's VM; it does not copy
+its validation logic or modify the web application.
+
+```sh
+node tools/export-history-reference.cjs
+node tools/export-history-reference.cjs --check
+```
+
+Cases include missing/unavailable storage, malformed JSON, invalid root shapes,
+legacy D6 arrays, every modern die type, invalid entries/values, numeric JSON
+notation, duplicates, extra fields and filtering before the six-record limit.
+The Swift decoder receives nil when storage is unavailable; storage error handling
+itself will be tested with the future store. Typed native decoding intentionally
+does not promise JavaScript property-key coercion for malformed nonstring die
+types. There is no browser-history import feature or browser-storage access.

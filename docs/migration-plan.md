@@ -1,6 +1,6 @@
 # Roll Room: characterization and phased migration
 
-Status: architecture reviewed and continuation authorized, 7 December 2026. Baseline setup has begun; the native app remains the starter screen. V1 uses RealityKit physics and omits Skip animation.
+Status: architecture reviewed and continuation authorized, 7 December 2026. Domain characterization and native session UI are implemented; the first D6 RealityKit slice is in progress. V1 uses RealityKit physics and omits Skip animation.
 
 V1 scope decision: Skip animation is excluded. Do not implement its control, accelerated simulation, parity tests or an acceleration feasibility spike. The unchanged web reference retains the feature.
 
@@ -181,3 +181,192 @@ Phase 1 is still in progress: history-decoding fixtures and the later native mes
 geometry are not implemented. The UI remains the starter screen. Geometry for
 rendering/collision will be addressed in the RealityKit vertical slice; current
 catalog data describes scored face normals and outcomes only.
+
+## 7. History characterization — 7 December 2026
+
+Added a pure `HistoryDecoder` that converts the supported reference history
+representation into validated RollResult values. Legacy arrays become D6 rolls;
+invalid entries are discarded before retaining six results. Duplicate results
+and input order are preserved. Missing/malformed data yields an empty history.
+
+The external exporter evaluates the unchanged reference loader source against
+23 scenarios and checks all reference hashes first. Tests cover those outputs
+plus malformed-document rejection, invalid value types, duplicates and filtering
+order. The decoder uses Decodable parsing with domain validation; it does not
+read storage, allocate history IDs, or introduce browser import functionality.
+Native versioned persistence and stable record identity remain in phase 5.
+
+Validation: 69 native cases pass on Mac and iPhone 17 Simulator; both app builds
+pass. Both fixture export checks pass and the web reference remains unchanged.
+The domain/characterization portion of phase 1 is now ready for the SwiftUI
+session milestone. Full native mesh geometry remains in phase 3, and runtime
+browser observations remain separate from this source-based characterization.
+
+Next: phase 2, observable session state and native controls, using a deterministic
+simulation substitute only in tests/previews until RealityKit is connected.
+
+## 8. SwiftUI session milestone — in progress
+
+Native controls/result/history views and MainActor Observation session state are
+implemented. Each window owns its selection/phase; history is shared in memory.
+Selection guards, cancellation, stale completion rejection, exactly-once recording,
+clear-during-roll, six-entry ordering and duplicate row IDs have unit tests.
+The production Roll action remains disabled until a real simulation driver is
+connected. Interactive deterministic data exists only in a clearly named preview.
+The tray is a staged placeholder, not a physics scene. Persistence/audio are not
+implemented. Ready-state previews were inspected on Mac and iPhone; runtime
+interaction/accessibility validation remains outstanding.
+
+## 9. Approved interactive-device milestone
+
+After the standard RealityKit vertical slice, add a separate mode where the phone
+is a closed box with a screen floor, edge walls and an invisible lid. Core Motion
+gravity drives tilt and user acceleration drives shaking. Preserve standard mode
+for Mac and devices without suitable sensors. The user approved continuous motion with recording only after returning face-up
+and settling, with meaningful motion required to re-arm. Do not extend standard-mode
+recovery rules to this mode.
+
+Acceptance to design before coding: face-up/landscape axis transforms; tilt to all
+four walls; upward bounce and lid containment; repeated shaking; pause/resume and
+missing motion data; no duplicate result while stationary; clean mode cancellation.
+Use deterministic motion traces for mapping tests and real iPhone/iPad hardware
+for physical feel. Do not replace RealityKit with a custom physics solver.
+
+## 10. Standard D6 physics slice — 8 December 2026
+
+Connected the production Roll action to a non-AR RealityView and RealityKit rigid
+bodies for D6 counts 1–5. Other die types remain selectable but cannot roll yet;
+the UI explains their pending availability. Visible face pips use the same catalog
+normals and values as scoring. The floor and four rails are static bodies; dice
+are dynamic bodies launched with linear/angular impulses and continuous collision
+detection enabled. No results are preselected. History remains in memory.
+
+The first meter-scale prototype uses 0.12 m cubes in a 1.2 m interior tray.
+Settlement requires speed below 0.015 m/s, angular speed below 0.08 rad/s,
+upward alignment at least 0.986, center within the interior, and center height
+within 0.006 m of half the cube side. Every die must satisfy these conditions
+with unchanged outcomes for 0.5 seconds. These initial tolerances were selected
+before runtime trials; they are prototype acceptance values, not tuned parity
+claims. Samples separated by more than 0.15 seconds reset the quiet window.
+A 15-second budget cancels with a retry message, never invents a score.
+Automatic recovery for stacks/perches and other polyhedra remains phase 4.
+
+Current lifecycle intentionally cancels and freezes an unfinished roll on scene
+inactivation/disappearance, recording nothing. This is a temporary vertical-slice
+limitation: the planned pause/resume policy still requires implementation and
+validation. Completed bodies freeze to keep the visible result stable. The
+rounded visual cube uses a box collider; bevel-matched collision geometry is
+future refinement. A static preview does not establish physics execution.
+
+Swift lesson: RealityKit entities have reference identity and components for
+rendering, collision and physical behavior. The scene owner lives on MainActor;
+its high-frequency transforms do not pass through Observation. Immutable Sendable
+snapshots cross into pure settlement logic, similar to passing DTO values from
+an engine adapter into a domain rule, while Swift structs retain value semantics.
+SwiftUI's cancellable task samples the scene and stops with view lifetime.
+
+Validation: 81 Swift Testing cases pass on Mac and iPhone 17 Simulator. App
+builds pass on Mac, iPhone 17 and iPad (A16) Simulator. On the live iPhone
+simulator, 2D6 scored 3+3, 1D6 scored 1, and a 5D6 retry scored 1+1+1+1+6;
+visible upward pips matched each recorded result. Rolling disabled controls and
+completion retained history. The first 5D6 attempt stayed clustered/perched and
+correctly timed out without a result, demonstrating the need for phase 4 recovery.
+Selection changes now clear stale dice and the retry message. This is a small
+runtime smoke check, not a launch corpus or fairness claim. Mac/iPad runtime,
+all six known visual orientations, lifecycle, and physics stress checks remain
+open; phase 3's full acceptance gate is not yet complete. All 12 original web
+reference file hashes were verified unchanged.
+
+## 11. Visual material and lighting pass — 8 December 2026
+
+Implemented wood/felt PBR tray, brass inlay, rounded ivory D6 mesh with 21 actual
+pip recesses, warm key shadows, cooler fill and studio environment reflections.
+Reorganized the native UI around the tray, controls and result/history panels.
+Ready-state dice represent the selected D6 count and are unscored display objects.
+
+Validation: 83 tests pass on Mac and iPhone Simulator, including mesh bounds,
+finite unit normals, triangle winding/nondegeneracy and every face's pip count
+and recess depth. App builds pass on Mac and iPad Simulator; the live iPhone build
+was installed and inspected. iPhone framing and control placement are readable;
+a 2D6 roll completed with visible 2+1 matching total 3. Another apparently flat
+roll timed out before that retry, so settlement reliability remains an open
+physics issue. Simulator visual evidence is not a physical-device performance
+measurement. The device interaction tool does not offer Mac interaction in this
+workspace; Mac build/preview checks do not imply live Mac interaction coverage.
+
+Rendering remains real-time RealityKit PBR, not full ray tracing. The final art
+pass still needs physical-device assessment and wider accessibility/appearance
+coverage. The standard-mode recovery milestone and interactive motion mode are
+unchanged by this visual work. The web reference has not been edited.
+
+## 12. Prompt feedback for stopped dice — 8 December 2026
+
+Replaced the 15-second-only invalid-roll wait with a separate stillness detector.
+If the entire roll stays within 1 mm and approximately 1 degree of its anchor
+poses for 0.8 seconds without yielding a valid result, freeze and offer retry.
+Compare with the start of the window rather than the previous frame so slow
+cumulative motion resets the window. Missing observations, long sampling gaps,
+changed dice counts or invalid poses cannot build a stillness window. This uses
+actual transforms independently of velocity readings; it never converts an
+invalid pose into a score. Valid outcomes still require the existing 0.5-second
+quiet/alignment/containment checks. The overall fallback is now 8 seconds.
+
+86 unit tests pass on Mac and iPhone Simulator; app builds pass on both. New
+coverage includes a perched die prompting retry within one second, slow sliding
+and rotation, and interrupted observations. Automatic physical recovery remains
+separate work. This supersedes the earlier 15-second prototype timeout.
+
+### Subtle bounce tuning
+
+At the user's request, reduced D6 restitution from 0.35 to 0.25 and tray
+restitution from 0.25 to 0.18 for a slightly cushioned rebound. Gravity, friction,
+launch impulses and result validation remain unchanged. Restitution controls
+collision rebound; lowering gravity instead would alter the whole fall and risk
+a floaty feel. This is a first feel adjustment, not a measured real-material fit.
+
+Live verification: three timeout-fix 2D6 throws completed with matching visible
+faces; no invalid-rest condition occurred in that small sample. After reinstalling
+the bounce adjustment, a 2D6 throw completed by the four-second capture with 1+2
+matching total 3. Screenshots do not measure rebound height or subjective feel.
+The latest app also built successfully for Mac and the installed iPhone simulator.
+
+## 13. Continuous box and reference-inspired throw — 8 December 2026
+
+Replaced the four visible rounded wall blocks with one continuous closed frame
+mesh and one continuous brass inlay. Simple invisible wall colliders remain;
+there are no overlapping visible end caps. Rounded visual inner corners differ
+slightly from the square collider corners (12 mm corner radius).
+
+After user feedback that the softer rebound lost the JavaScript version's fun,
+read the original launch and contact code without modifying it. Reference dice
+are 1.04 units wide, with gravity 18, sideways launch 4–6.6, height 1.45–2.2 and
+spin up to 14 rad/s. Native launch lengths/velocities and gravity now use scale
+0.12/1.04, preserving the reference's time proportions. This sets native gravity
+to about 2.08 m/s². Launch is across the tray with random uniform orientations,
+not an upward impulse from fixed-axis poses. Angular impulse uses the cube's
+mass moment of inertia to request the reference spin range.
+
+Restitution inputs are now 0.29 felt, 0.43 wood, 0.46 dice, informed by the original
+contacts; native friction is 0.55. RealityKit combines material pairs and solves
+contacts differently, so these are feel inputs, not a claim of identical physical
+trajectories. The eight-second safety budget and early invalid-rest feedback are
+preserved. This supersedes the prior 'gravity unchanged / softer rebound' tuning.
+
+Validation: 86 unit tests pass on Mac and iPhone Simulator; Mac app build passes.
+iPhone runtime inspection shows a closed continuous rim without corner gaps.
+
+### Sliding correction after user feedback
+
+The user reported excessive sliding with the reference-scaled gravity. Raised
+native gravity from 2.08 to 6.5 m/s², felt friction from 0.55 to 0.9 and dice friction
+from 0.55 to 0.8. Retained the across-tray launch, spin and restitution settings.
+Lower gravity reduced contact loading and was a poor feel match in this solver;
+scaling reference constants alone is not sufficient to reproduce its damping.
+This replaces the preceding gravity/friction tuning. Mac build passes; live
+checks are being repeated against these updated values.
+
+Updated iPhone runtime check: both 2D6 (1+5=6) and 5D6 (1+5+5+4+6=21)
+completed by the three-second capture with matching visible faces. Neither showed
+prolonged sliding or a timeout in this two-roll sample. Latest iPhone build and
+installation passed. The prior 86-test suite passed before the coefficient-only
+correction; domain and settlement logic were unchanged by that correction.
