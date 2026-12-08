@@ -370,3 +370,85 @@ completed by the three-second capture with matching visible faces. Neither showe
 prolonged sliding or a timeout in this two-roll sample. Latest iPhone build and
 installation passed. The prior 86-test suite passed before the coefficient-only
 correction; domain and settlement logic were unchanged by that correction.
+
+## 14. Interactive device mode: first working slice — 8 December 2026
+
+Pushed the reviewed classic-tray checkpoint as `bdab560` to
+`origin/migration/native-swiftui` before starting this work. Subsequent interactive
+changes are local for review and device validation.
+
+Added a capability-gated Classic/Interactive switch on iPhone/iPad. Standard mode
+remains the default and the only mode on Mac and devices without device motion.
+Core Motion uses the current SDK's view-relative `deviceMotionBody` API via a
+small UIKit adapter, avoiding guessed hardware-orientation transforms. Motion is
+polled from a view-lifetime task; updates stop on inactivity or disappearance.
+Added the motion-usage description through the Xcode build-setting tool.
+
+Interactive mode uses a top-down camera, dynamic dice, tilted scene gravity,
+filtered/capped opposite acceleration from shaking, and an invisible lid at
+0.4 m with upper wall colliders. Floor/wall/lid resting poses are valid simulation
+states; scoring runs only when the device is face-up and still. Meaningful tilt,
+rotation or shake arms a new session request. A completed result stores its gravity
+baseline so a still box cannot repeatedly append history. Mode changes cancel
+pending results, clear the current presentation, and retain selections/history.
+Stale/missing motion freezes and cancels without scoring; fresh samples restart
+the sensor policy. There is no eight-second timeout while deliberately shaking.
+A face-up but unscorable quiet result prompts another shake.
+
+The first slice keeps the existing tray region and selection/history layout; the
+final screen-edge container/full-screen interaction is not yet implemented.
+Rotational inertial forces, physical-device response tuning, corner/lid stress
+verification, and the behavior of view-relative motion across supported hardware
+remain device-validation work. No simulator-only sensor substitute ships in the
+app. Existing provisional 27.2 deployment targets permit the new body-relative API;
+older-OS support remains undecided. Only D6 is currently enabled, as in classic mode.
+
+Tests cover all six gravity directions, shake sign and bounds, face-up/still
+requirements, meaningful movement/re-arming, stationary duplicate suppression,
+invalid/out-of-order samples and stale-filter resets. Mac/iPhone/iPad builds pass.
+The final suite passes all 94 tests on both Mac and iPhone Simulator. A simulator
+interaction check confirmed Classic remains available and a 2D6 roll completed
+with visible faces matching its recorded total. `git diff --check` also passes.
+Sensor response, physical feel and rotated-screen behavior require a real iPhone
+or iPad; these cannot be established by simulator policy tests.
+
+Swift lesson: `DeviceMotionPolicy` is a mutating struct that owns its small filter
+state; each copy has independent state. The MainActor sensor adapter has reference
+identity and owns the hardware manager. Passing Sendable snapshots keeps Core
+Motion objects out of the testable model, similar to a narrow adapter boundary in
+.NET, without introducing a service hierarchy or dependency-injection container.
+
+## 15. Full-screen box and finger interaction — 8 December 2026
+
+Interactive mode now automatically fills the display in portrait and landscape.
+The wood rim follows the screen edges, while dice retain their physical size.
+Controls and system bars are hidden by default. Tap the tray to reveal Exit,
+dice count, history and status; tap again to hide them. A device first held upright
+or face-down displays a placement hint until it has been laid face-up once.
+
+Swiping through a die applies a directional impulse proportional to finger speed,
+with bounded strength and a small lift. Off-center contact adds spin. A drag hits
+each crossed die at most once; it does not push every die in the box. Touch
+coordinates use the measured RealityView frame so safe-area offsets do not shift
+the apparent contact point. The phone's sensor still determines gravity and gates
+scoring. A finger push starts a normal pending roll, never an invented result.
+
+Classic and Interactive preserve one RealityView to avoid replacing the renderer
+on mode transitions. Rotation resets an in-flight throw and the motion baseline
+without removing history. Opening history suspends sampling until dismissal;
+backgrounding also suspends it.
+
+Validation: 103 tests pass on both Mac and iPhone Simulator. App builds pass for
+both destinations. Device-interaction checks confirmed immediate tray rendering,
+automatic portrait/landscape filling, tap reveal/hide, count changes, history,
+Exit, and a subsequent Classic roll. Portrait upward and landscape rightward
+swipes moved only the crossed die and kept the interface hidden. Simulator
+verification used the DEBUG-only layout flag, with no synthetic sensor data.
+Actual motion feel, gravity-driven placement hint presentation, scoring under
+real motion, and lid/corner stress still require a physical iPhone or iPad.
+
+Swift lesson: SwiftUI view identity governs the lifetime of a hosted renderer;
+changing its layout can preserve identity, while replacing branches may recreate
+it. Pure structs (`TrayViewport`, `FlatPlacementHint`) and the `FingerPush` math
+separate testable calculations from MainActor-owned RealityKit entities. Gesture
+impulses change momentum; the physics engine owns subsequent movement.

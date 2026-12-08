@@ -9,7 +9,7 @@ struct ContentView: View {
     }
 
     private var rollAction: ((RollRequest) -> Void)? {
-        guard scene.isReady, session.selectedKind == .d6 else { return nil }
+        guard scene.isReady, scene.mode == .standard, session.selectedKind == .d6 else { return nil }
         return { request in scene.roll(request) }
     }
 
@@ -32,37 +32,58 @@ struct RollScreen: View {
     var scene: DiceScene?
     var onRoll: ((RollRequest) -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showingHistory = false
 
     var body: some View {
+        let interactive = scene?.mode == .interactive
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 850 && !dynamicTypeSize.isAccessibilitySize
+            let wide = !interactive && geometry.size.width >= 850 && !dynamicTypeSize.isAccessibilitySize
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28))
-                              : AnyLayout(VStackLayout(alignment: .leading, spacing: 24))
+                              : AnyLayout(VStackLayout(alignment: .leading, spacing: interactive ? 0 : 24))
+            let trayWidth = interactive ? geometry.size.width : max(1, geometry.size.width - (wide ? 356 : 48))
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    TableHeader()
+                VStack(alignment: .leading, spacing: interactive ? 0 : 24) {
+                    if !interactive {
+                        TableHeader(mode: .standard)
+                        if let scene, scene.supportsInteractiveMode {
+                            TrayModePicker(scene: scene, session: session)
+                        }
+                    }
                     layout {
-                        VStack(spacing: 18) {
-                            TrayPresentation(scene: scene, session: session)
-                            RollControls(session: session, onRoll: onRoll)
+                        VStack(spacing: interactive ? 0 : 18) {
+                            TrayPresentation(scene: scene, session: session,
+                                             viewportSize: CGSize(width: trayWidth, height: geometry.size.height),
+                                             isSuspended: showingHistory)
+                            if !interactive {
+                                RollControls(session: session, mode: .standard, onRoll: onRoll)
+                            }
                         }
                         .frame(maxWidth: .infinity)
-                        VStack(alignment: .leading, spacing: 28) {
-                            RollResultView(phase: session.phase)
-                            Divider().overlay(TablePalette.gold.opacity(0.2))
-                            RollHistoryView(history: session.history)
+                        if !interactive {
+                            VStack(alignment: .leading, spacing: 28) {
+                                RollResultView(phase: session.phase)
+                                Divider().overlay(TablePalette.gold.opacity(0.2))
+                                RollHistoryView(history: session.history)
+                            }
+                            .padding(24)
+                            .frame(maxWidth: wide ? 280 : .infinity, alignment: .leading)
+                            .background(TablePalette.panel, in: RoundedRectangle(cornerRadius: 24))
+                            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.06)))
                         }
-                        .padding(24)
-                        .frame(maxWidth: wide ? 280 : .infinity, alignment: .leading)
-                        .background(TablePalette.panel, in: RoundedRectangle(cornerRadius: 24))
-                        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.06)))
                     }
                 }
-                .padding(24)
-                .frame(maxWidth: 1180)
+                .padding(interactive ? 0 : 24)
+                .frame(maxWidth: interactive ? .infinity : 1180)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDisabled(interactive)
             .background(TablePalette.background)
+        }
+        .ignoresSafeArea(edges: interactive ? .all : [])
+        .overlay {
+            if interactive, let scene {
+                InteractiveOverlay(session: session, scene: scene, showingHistory: $showingHistory)
+            }
         }
         .foregroundStyle(TablePalette.ivory)
         .tint(TablePalette.gold)
@@ -70,11 +91,151 @@ struct RollScreen: View {
     }
 }
 
+private struct InteractiveOverlay: View {
+    @Bindable var session: RollSession
+    let scene: DiceScene
+    @Binding var showingHistory: Bool
+    @State private var showingControls = false
+    @State private var previousPush: (location: CGPoint, time: Date)?
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { showingControls.toggle() }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .onChanged { value in
+                        defer { previousPush = (value.location, value.time) }
+                        guard let previousPush else {
+                            scene.beginFingerPush()
+                            return
+                        }
+                        scene.pushDice(
+                            from: [Float(previousPush.location.x), Float(previousPush.location.y)],
+                            to: [Float(value.location.x), Float(value.location.y)],
+                            elapsed: value.time.timeIntervalSince(previousPush.time), session: session)
+                    }
+                    .onEnded { _ in previousPush = nil }
+            )
+            .accessibilityAction(named: "Show or hide controls") { showingControls.toggle() }
+            .overlay(alignment: .top) {
+                if showingControls {
+                    HStack {
+                        Button {
+                            scene.setMode(.standard, session: session)
+                        } label: {
+                            Label("Exit", systemImage: "xmark")
+                        }
+                        .accessibilityIdentifier("leaveInteractiveButton")
+                        Spacer()
+                        Menu {
+                            Picker("Number of dice", selection: $session.selectedCount) {
+                                ForEach(1...5, id: \.self) { count in
+                                    Text("\(count) dice").tag(count)
+                                }
+                            }
+                            .disabled(session.isRolling)
+                            Button("Recent throws", systemImage: "clock") {
+                                scene.stopMotion(session: session)
+                                showingHistory = true
+                            }
+                        } label: {
+                            Label("\(session.selectedCount) D6", systemImage: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("Dice and history")
+                        .accessibilityIdentifier("interactiveOptions")
+                    }
+                    .buttonStyle(.bordered)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if showingControls {
+                    InteractiveStatus(scene: scene, phase: session.phase)
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(.ultraThinMaterial)
+                        .allowsHitTesting(false)
+                } else if scene.shouldSuggestLayingFlat {
+                    Text("Lay your phone flat to settle the dice.")
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding()
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("layFlatHint")
+                }
+            }
+            .foregroundStyle(TablePalette.ivory)
+            .tint(TablePalette.gold)
+            .preferredColorScheme(.dark)
+            #if os(iOS)
+            .statusBarHidden(!showingControls)
+            .persistentSystemOverlays(showingControls ? .visible : .hidden)
+            #endif
+            .sheet(isPresented: $showingHistory) {
+                NavigationStack {
+                    ScrollView {
+                        RollHistoryView(history: session.history).padding(24)
+                    }
+                    .navigationTitle("Recent throws")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingHistory = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+            }
+    }
+}
+
+private struct InteractiveStatus: View {
+    let scene: DiceScene
+    let phase: RollPhase
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if case .completed(let result) = phase, let total = result.total {
+                Text("Total: \(total)")
+                    .font(.title2.bold())
+                    .monospacedDigit()
+            }
+            Text(scene.motionUnavailable ? "Waiting for device motion." :
+                 scene.needsRetry ? "Give the box another shake." :
+                 scene.faceUp ? "Tilt or shake. Hold still to read the dice." :
+                 "Return the screen face-up to record your roll.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("interactiveStatus")
+    }
+}
+
+private struct TrayModePicker: View {
+    let scene: DiceScene
+    let session: RollSession
+
+    var body: some View {
+        Picker("Tray mode", selection: Binding(get: { scene.mode }, set: { scene.setMode($0, session: session) })) {
+            Text("Classic").tag(TrayMode.standard)
+            Text("Interactive").tag(TrayMode.interactive)
+        }
+        .pickerStyle(.segmented)
+        .disabled(!scene.isReady)
+        .accessibilityIdentifier("trayModePicker")
+    }
+}
+
 private struct TableHeader: View {
+    let mode: TrayMode
     var body: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("THE CLASSIC TRAY")
+                Text(mode == .interactive ? "YOUR INTERACTIVE DICE BOX" : "THE CLASSIC TRAY")
                     .font(.caption2.weight(.semibold))
                     .tracking(3)
                     .foregroundStyle(TablePalette.gold)
@@ -96,20 +257,24 @@ private struct TableHeader: View {
 private struct TrayPresentation: View {
     let scene: DiceScene?
     let session: RollSession
+    let viewportSize: CGSize
+    let isSuspended: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: scene?.mode == .interactive ? 0 : 12) {
             if let scene {
-                DiceTrayView(scene: scene, session: session)
-                if scene.preparationFailed {
-                    Text("The tray could not load. Reopen this window to try again.")
-                        .foregroundStyle(.secondary)
-                } else if scene.needsRetry {
-                    Label("The dice need another throw.", systemImage: "arrow.clockwise")
-                        .foregroundStyle(TablePalette.gold)
-                } else if session.selectedKind != .d6 {
-                    Text("D6 is available now. More dice are coming.")
-                        .foregroundStyle(.secondary)
+                DiceTrayView(scene: scene, session: session, viewportSize: viewportSize, isSuspended: isSuspended)
+                if scene.mode == .standard {
+                    if scene.preparationFailed {
+                        Text("The tray could not load. Reopen this window to try again.")
+                            .foregroundStyle(.secondary)
+                    } else if scene.needsRetry {
+                        Label("The dice need another throw.", systemImage: "arrow.clockwise")
+                            .foregroundStyle(TablePalette.gold)
+                    } else if session.selectedKind != .d6 {
+                        Text("D6 is available now. More dice are coming.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 TrayPlaceholder(count: session.selectedCount, kind: session.selectedKind)
@@ -120,6 +285,7 @@ private struct TrayPresentation: View {
 
 private struct RollControls: View {
     @Bindable var session: RollSession
+    let mode: TrayMode
     let onRoll: ((RollRequest) -> Void)?
 
     var body: some View {
@@ -138,17 +304,19 @@ private struct RollControls: View {
             }
             .disabled(session.isRolling)
             .accessibilityIdentifier("diceCountStepper")
-            Button {
-                guard let onRoll, let request = session.beginRoll() else { return }
-                onRoll(request)
-            } label: {
-                Label(session.isRolling ? "Rolling…" : "Roll dice", systemImage: "dice")
-                    .frame(maxWidth: .infinity)
+            if mode == .standard {
+                Button {
+                    guard let onRoll, let request = session.beginRoll() else { return }
+                    onRoll(request)
+                } label: {
+                    Label(session.isRolling ? "Rolling…" : "Roll dice", systemImage: "dice")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(session.isRolling || onRoll == nil)
+                .accessibilityIdentifier("rollButton")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(session.isRolling || onRoll == nil)
-            .accessibilityIdentifier("rollButton")
         }
         .padding(20)
         .background(TablePalette.panel, in: RoundedRectangle(cornerRadius: 22))

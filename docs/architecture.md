@@ -245,3 +245,42 @@ fine fibers but cannot change an object's outline. The rounded silhouette and pi
 depressions therefore use vertices. Clearcoat adds a glossy layer over the wood's
 base response; roughness controls how broad highlights become. Environment light
 supplies reflection content even when the camera background stays plain.
+
+### Interactive implementation update
+
+The initial D6 mode now uses `CMMotionManager.deviceMotionBody` attached to the
+tray's UIKit view. Apple's current API transforms gravity, user acceleration and
+rotation rate into that view's display coordinates. A pure value policy maps
+screen (x,y,z) to scene (x,z,-y), filters and caps shaking, and gates face-up scoring.
+Hardware-unavailable platforms retain Classic mode. The camera looks straight
+down into a window-filling rectangular tray. A value-type `TrayViewport` derives
+box proportions, scoring bounds and camera framing from the available view size.
+Only static box parts stretch; dice dimensions, floor height and gravity retain
+their meter-based values. Resizing cancels the pending throw and resets the dice
+without changing recorded history. Physical sensor validation remains outstanding.
+
+Interactive mode hides all app controls by default: the tray automatically fills
+the display in portrait and landscape. A tap reveals Exit, dice count/history,
+and status overlays; another tray tap hides them. System bars also hide while
+playing. Revealed controls respect the safe area; history uses a sheet that suspends
+sensor sampling. SwiftUI's task identity combines scene activity and sheet state,
+so returning from the background does not restart motion under an open sheet.
+Classic and Interactive retain the same RealityView identity. Mode changes resize
+its viewport and reconfigure the existing camera and static box instead of
+replacing the Metal renderer. This also keeps sensor ownership stable.
+
+An upright/face-down entry shows a brief placement hint until the device has been
+laid face-up once. Finger drags project their screen segment onto each die's
+height; only crossed dice receive an impulse. Speed controls strength, capped at
+2 m/s of added lateral velocity with at most 0.25 m/s lift. An off-center hit also
+adds angular impulse. Each die receives at most one push per drag, preventing
+touch-event frequency from multiplying the force. Global gesture coordinates are
+converted through the RealityView's measured frame to account for safe areas.
+
+A DEBUG-only simulator launch argument, `--preview-interactive-box`, exposes the
+layout for verification without supplying synthetic motion or recorded results.
+Production availability still requires Core Motion hardware.
+
+Source: [deviceMotionBody](https://developer.apple.com/documentation/coremotion/cmmotionmanager/devicemotionbody),
+consulted through Xcode DocumentationSearch against the current SDK. This API's
+availability must be reconsidered when release deployment targets are selected.

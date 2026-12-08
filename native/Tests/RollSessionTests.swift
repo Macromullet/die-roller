@@ -10,6 +10,22 @@ struct RollSessionTests {
                               outcomes: Array(repeating: outcome, count: request.configuration.count))
     }
 
+    @Test func modeResetPreservesSelectionsAndHistoryAndRejectsOldCompletion() throws {
+        let session = RollSession(history: RollHistory())
+        session.selectedCount = 3
+        let completed = try #require(session.beginRoll())
+        let value = try result(for: completed)
+        session.completeRoll(id: completed.id, result: value)
+        session.resetCurrentRoll()
+        #expect(session.phase == .ready)
+        #expect(session.selectedCount == 3)
+        #expect(session.history.records.count == 1)
+        let pending = try #require(session.beginRoll())
+        session.resetCurrentRoll()
+        #expect(!session.completeRoll(id: pending.id, result: value))
+        #expect(session.history.records.count == 1)
+    }
+
     @Test func startsReadyAndGuardsSelectionsDuringRoll() throws {
         let session = RollSession(history: RollHistory())
         #expect(session.phase == .ready)

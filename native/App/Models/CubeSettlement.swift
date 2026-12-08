@@ -12,15 +12,17 @@ nonisolated enum CubeSettlement {
         let angularVelocity: SIMD3<Float>
     }
 
-    static func outcome(for snapshot: Snapshot) -> DieOutcome? {
+    static func outcome(for snapshot: Snapshot,
+                        halfExtents: SIMD2<Float> = .init(repeating: trayHalfWidth)) -> DieOutcome? {
         let components = [snapshot.position.x, snapshot.position.y, snapshot.position.z,
                           snapshot.linearVelocity.x, snapshot.linearVelocity.y, snapshot.linearVelocity.z,
                           snapshot.angularVelocity.x, snapshot.angularVelocity.y, snapshot.angularVelocity.z]
         guard components.allSatisfy(\.isFinite),
               simd_length(snapshot.linearVelocity) < 0.015,
               simd_length(snapshot.angularVelocity) < 0.08,
-              abs(snapshot.position.x) < trayHalfWidth - side / 2,
-              abs(snapshot.position.z) < trayHalfWidth - side / 2,
+              halfExtents.x.isFinite, halfExtents.y.isFinite,
+              abs(snapshot.position.x) < halfExtents.x - side / 2,
+              abs(snapshot.position.z) < halfExtents.y - side / 2,
               abs(snapshot.position.y - side / 2) < 0.006,
               let reading = FaceScoring.read(kind: .d6, orientation: SIMD4<Double>(snapshot.orientation)),
               reading.isFaceUp else { return nil }
@@ -62,9 +64,10 @@ nonisolated enum CubeSettlement {
             stoppedWithoutResult = stillTime >= 0.8
         }
 
-        mutating func update(_ snapshots: [Snapshot], elapsed: Double) -> [DieOutcome]? {
+        mutating func update(_ snapshots: [Snapshot], elapsed: Double,
+                             halfExtents: SIMD2<Float> = .init(repeating: trayHalfWidth)) -> [DieOutcome]? {
             observeMotion(snapshots, elapsed: elapsed)
-            let outcomes = snapshots.compactMap { CubeSettlement.outcome(for: $0) }
+            let outcomes = snapshots.compactMap { CubeSettlement.outcome(for: $0, halfExtents: halfExtents) }
             guard !snapshots.isEmpty, outcomes.count == snapshots.count,
                   elapsed.isFinite, elapsed > 0, elapsed <= 0.15 else {
                 quietTime = 0

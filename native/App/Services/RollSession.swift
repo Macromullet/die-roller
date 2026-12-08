@@ -93,6 +93,10 @@ final class RollSession {
         return true
     }
 
+    func resetCurrentRoll() {
+        phase = .ready
+    }
+
     func cancelRoll() {
         guard isRolling else { return }
         phase = .ready
