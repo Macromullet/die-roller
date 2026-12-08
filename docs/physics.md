@@ -1,6 +1,6 @@
 # Geometry and physics
 
-**Read alongside:** [geometry.js](../js/geometry.js), [physics.js](../js/physics.js), and [test-wall-physics.cjs](../test-wall-physics.cjs).
+**Read alongside:** [geometry.js](../web/js/geometry.js), [physics.js](../web/js/physics.js), and [test-wall-physics.cjs](../web/test-wall-physics.cjs).
 
 ## A die is a pose and two velocities
 
