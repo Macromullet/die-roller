@@ -129,7 +129,55 @@ Lesson: distinguish semantic correctness, visual quality and responsiveness; exp
 - Xcode BuildProject succeeded for My Mac (macOS 27.2 SDK), iPhone 17 Simulator and iPad (A16) Simulator (iOS 27.2 SDK). Restored My Mac as the active destination. These are compile/build checks, not runtime UI validation.
 - Ran the unchanged reference suite using Node v24.23.0: 15 tests passed, zero failures. Used the official Darwin ARM64 binary in a temporary directory, verified against the official SHA-256 manifest; no global install or application dependency was added.
 - Recorded SHA-256 hashes of all 12 reference files in `fixtures/reference-manifest.json`.
-- No native tests exist yet. Add the Swift Testing target with the first domain characterization cases in phase 1 rather than adding empty tests.
+- Phase 1 has started: native value types and a Swift Testing target now exist; see the progress entry below.
 - The current 27.2 deployment targets remain provisional development settings. Release minimum OS versions and RealityKit availability validation remain open; no older-OS support is claimed.
 
 Next: define and test the small domain value types and reference scoring fixtures. No interactive browser run or native runtime/device checks have been performed. The app target is still named MyApp; cosmetic renaming is deferred.
+
+## 5. First domain slice — 7 December 2026
+
+Implemented `DieKind`, `DieColor`, `RollConfiguration`, `DieOutcome` and
+`RollResult` in `native/App/Models/Dice.swift`. Throwing initializers reject
+invalid counts, outcome counts, mismatched number/color outcomes and out-of-range
+faces. Results preserve outcome order and derive totals; colors have no total.
+Pure domain types explicitly opt out of the app's default MainActor isolation
+and conform to Sendable for future snapshot boundaries.
+
+The `RollRoomTests` scheme runs Swift Testing cases from `native/Tests/`.
+All 52 parameterized cases passed on My Mac, and the app builds successfully.
+The test target has no app host: `Tests/Dice.swift` is a relative symbolic link
+to the production source, so the exact same implementation compiles into the
+isolated test bundle without a new framework/package. This tests domain behavior,
+not app-module wiring or UI integration. Preserve the link when checking out the
+repository. Simulator test execution remains to be validated.
+
+Remaining phase 1 work: external fixture export, catalog geometry and upward-face
+scoring characterization. No physics or UI features have been implemented.
+
+Repository checkpoint `d4d0080` contains the prior scaffold and architecture.
+The assistant could not access GitHub HTTPS credentials; the user subsequently
+confirmed that pushing this checkpoint through Xcode succeeded. Subsequent domain work is not part of that commit.
+
+## 6. Face scoring characterization — 7 December 2026
+
+Added `tools/export-dice-reference.cjs`, which verifies the reference manifest,
+exports `fixtures/dice-scoring.json`, and generates the native face catalog.
+The generated constants preserve original normals, labels and face order for all
+six die types. No JavaScript or fixture loading is used in the shipping app.
+
+`FaceScoring` uses Apple's simd quaternion rotation to read the upward face and
+alignment. It normalizes finite nonzero quaternions, rejects invalid ones and
+exposes the reference 0.986 alignment threshold without claiming that orientation
+alone means a roll has settled. The numerical scorer uses Double precision;
+conversion from RealityKit's Float poses belongs at the scene boundary.
+
+Validation: all 64 native test cases pass on My Mac and iPhone 17 Simulator,
+including comparison of 254 reference poses (every face plus 192 seeded rotations).
+Coverage includes catalog ranges/unit normals, orientation scale/sign invariance,
+invalid quaternions and tilted poses. The exporter check passes and all 15 web
+regressions pass; reference hashes remain unchanged.
+
+Phase 1 is still in progress: history-decoding fixtures and the later native mesh
+geometry are not implemented. The UI remains the starter screen. Geometry for
+rendering/collision will be addressed in the RealityKit vertical slice; current
+catalog data describes scored face normals and outcomes only.

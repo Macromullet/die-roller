@@ -48,5 +48,9 @@ AGENTS.md                   Persistent development and mentoring instructions
 ```
 
 Open `native/RollRoom.xcodeproj` in Xcode to work on the native app.
-The native app currently contains the starter SwiftUI screen. `Tests/` is reserved for native tests. `fixtures/reference-manifest.json` records
-the unchanged web reference; no native test target exists yet.
+The native app currently contains the starter SwiftUI screen. Select the `RollRoomTests` scheme and My Mac, then use Product > Test to run
+the domain tests in `Tests/`. The Swift links in `Tests/` point to production domain
+sources for tests that do not need an app host. `fixtures/reference-manifest.json`
+records the unchanged web reference.
+
+See [reference fixtures](fixtures/README.md) for deterministic catalog/scoring export and verification.
