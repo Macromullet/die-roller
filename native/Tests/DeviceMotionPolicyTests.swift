@@ -50,7 +50,7 @@ struct DeviceMotionPolicyTests {
         var policy = DeviceMotionPolicy()
         let response = try response(&policy, sample(acceleration: [100, 0, 0]))
         #expect(response.shakeAcceleration.x < 0)
-        #expect(simd_length(response.shakeAcceleration) <= 3 * 6.5)
+        #expect(simd_length(response.shakeAcceleration) <= 3 * 6.5 * 1.6)
         #expect(response.shouldBeginRoll)
         #expect(!response.isFaceUpAndStill)
     }
@@ -87,4 +87,67 @@ struct DeviceMotionPolicyTests {
         #expect(resumed.shakeAcceleration == .zero)
         #expect(resumed.isFaceUpAndStill)
     }
+
+    @Test func downwardReversalLiftsDiceAndThenGravityBringsThemBack() throws {
+        var policy = DeviceMotionPolicy()
+        _ = policy.update(sample(0))
+        let step = 1.0 / 60
+        var height: Float = 0
+        var velocity: Float = 0
+        var peak: Float = 0
+        for tick in 1...90 {
+            // Lift for 100 ms, pull down for 200 ms, then hold the phone still.
+            let normal: Float = tick <= 6 ? 1 : (tick <= 18 ? -1 : 0)
+            let value = try response(&policy, sample(Double(tick) * step,
+                                                     acceleration: [0, 0, normal]))
+            #expect(value.shakeAcceleration.x == 0)
+            #expect(value.shakeAcceleration.z == 0)
+            velocity += (value.gravity.y + value.shakeAcceleration.y) * value.impulseDuration
+            height += velocity * value.impulseDuration
+            if height < 0 { height = 0; velocity = 0 }
+            let ceilingTravel: Float = 1.6 - CubeSettlement.side
+            if height > ceilingTravel {
+                height = ceilingTravel
+                velocity = -abs(velocity) * 0.3
+            }
+            peak = max(peak, height)
+        }
+        // A simple floor-and-ceiling model checks meaningful lift, not just the sign
+        // of a force. RealityKit still owns collisions and tumbling in the app.
+        #expect(peak > 0.25)
+        #expect(peak < 1.60 - CubeSettlement.side)
+        #expect(height == 0)
+        #expect(velocity == 0)
+    }
+
+    @Test func smallNormalHandTremorDoesNotOvercomeGravity() throws {
+        var policy = DeviceMotionPolicy()
+        for tick in 1...60 {
+            let value = try response(&policy, sample(Double(tick) / 60,
+                acceleration: [0, 0, tick.isMultiple(of: 2) ? 0.05 : -0.05]))
+            #expect(value.gravity.y + value.shakeAcceleration.y < 0)
+            #expect(!value.shouldBeginRoll)
+        }
+    }
+
+    @Test func sensorIntervalsDriveImpulsesAndPauseDoesNotAccumulateForce() throws {
+        var policy = DeviceMotionPolicy()
+        _ = policy.update(sample(1))
+        let next = try response(&policy, sample(1 + 1.0 / 30))
+        #expect(abs(next.impulseDuration - 1.0 / 30) < 0.0001)
+        let resumed = try response(&policy, sample(5))
+        #expect(resumed.impulseDuration == 0.02)
+        #expect(resumed.shakeAcceleration == .zero)
+    }
+
+    @Test func extremeNormalShakeRemainsBounded() throws {
+        var policy = DeviceMotionPolicy()
+        for tick in 1...60 {
+            let value = try response(&policy, sample(Double(tick) / 60,
+                                                     acceleration: [0, 0, -100]))
+            #expect(value.shakeAcceleration.y > 0)
+            #expect(simd_length(value.shakeAcceleration) <= 3 * 9.81 * 2.4 + 0.001)
+        }
+    }
+
 }

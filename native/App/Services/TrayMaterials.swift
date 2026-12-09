@@ -67,11 +67,13 @@ enum TrayMaterials {
                     let fiber = 0.88 + 0.2 * noise + 0.025 * sin(Float(x * y) * 2.3)
                     color = SIMD3<Float>(0.045, 0.26, 0.17) * fiber
                 } else {
-                    let bend = 0.013 * sin(v * 2 * .pi) + 0.006 * sin(v * 6 * .pi)
-                    let grain = sin((u + bend) * 80 * .pi)
-                    let fine = sin((u + bend) * 310 * .pi)
-                    let tone = 0.82 + grain * 0.13 + fine * 0.035 + noise * 0.035
-                    color = SIMD3<Float>(0.48, 0.24, 0.105) * tone
+                    // Fibers run along the rail (u), with gentle variation across
+                    // its width (v). Low contrast avoids stripes and moiré at a distance.
+                    let bend = 0.006 * sin(u * 2 * .pi) + 0.003 * sin(u * 6 * .pi)
+                    let grain = sin((v + bend) * 28 * .pi)
+                    let fine = sin((v + bend) * 94 * .pi)
+                    let tone = 0.92 + grain * 0.045 + fine * 0.012 + noise * 0.02
+                    color = SIMD3<Float>(0.38, 0.19, 0.085) * tone
                 }
                 let offset = (y * size + x) * 4
                 for channel in 0..<3 {
@@ -85,7 +87,7 @@ enum TrayMaterials {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true,
                                   intent: .defaultIntent) else { throw MaterialError.imageCreation }
-        return try TextureResource.generate(from: image, options: .init(semantic: normal ? .normal : .color))
+        return try TextureResource(image: image, options: .init(semantic: normal ? .normal : .color))
     }
 
     static func studioEnvironment() async throws -> EnvironmentResource {

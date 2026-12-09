@@ -2,6 +2,11 @@
 nonisolated enum DieKind: String, CaseIterable, Sendable {
     case d6, color, d8, d10, d12, d20
 
+    // D20 stays modeled for saved results and tests, but is deferred until its
+    // natural settling behavior is reliable without visible recovery nudges.
+    var isAvailable: Bool { self != .d20 }
+    static var availableCases: [DieKind] { allCases.filter(\.isAvailable) }
+
     var sides: Int {
         switch self {
         case .d6, .color: 6

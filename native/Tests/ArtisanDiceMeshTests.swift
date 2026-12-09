@@ -39,7 +39,7 @@ struct ArtisanDiceMeshTests {
                 let depth = CubeSettlement.side / 2 - dot(center, normal)
                 if depth > 0.003 {
                     recesses += 1
-                    #expect(abs(depth - 0.0032) < 0.00001)
+                    #expect(abs(depth - 0.0032 * (CubeSettlement.side / 0.12)) < 0.00001)
                 } else {
                     #expect(abs(depth) < 0.00001)
                 }

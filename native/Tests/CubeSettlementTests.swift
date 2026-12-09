@@ -2,7 +2,7 @@ import Testing
 import simd
 
 struct CubeSettlementTests {
-    private func snapshot(position: SIMD3<Float> = [0, 0.06, 0],
+    private func snapshot(position: SIMD3<Float> = [0, CubeSettlement.side / 2, 0],
                           orientation: SIMD4<Float> = [0, 0, 0, 1],
                           speed: Float = 0, spin: Float = 0) -> CubeSettlement.Snapshot {
         .init(position: position, orientation: orientation,
@@ -52,8 +52,8 @@ struct CubeSettlementTests {
     @Test func rejectsMovingAirbornePerchedEscapedAndInvalidDice() {
         #expect(CubeSettlement.outcome(for: snapshot(speed: 0.02)) == nil)
         #expect(CubeSettlement.outcome(for: snapshot(spin: 0.1)) == nil)
-        for position: SIMD3<Float> in [[0, 0.2, 0], [0.62, 0.3, 0], [0.7, 0.06, 0],
-                                      [0, -0.06, 0], [.nan, 0.06, 0]] {
+        for position: SIMD3<Float> in [[0, 0.2, 0], [0.62, 0.3, 0], [0.7, CubeSettlement.side / 2, 0],
+                                      [0, -CubeSettlement.side / 2, 0], [.nan, CubeSettlement.side / 2, 0]] {
             #expect(CubeSettlement.outcome(for: snapshot(position: position)) == nil)
         }
         #expect(CubeSettlement.outcome(for: snapshot(orientation: .zero)) == nil)
@@ -63,7 +63,7 @@ struct CubeSettlementTests {
 
     @Test func requiresWholeRollQuietForHalfSecond() {
         var tracker = CubeSettlement.Tracker()
-        let dice = [snapshot(), snapshot(position: [0.2, 0.06, 0])]
+        let dice = [snapshot(), snapshot(position: [0.2, CubeSettlement.side / 2, 0])]
         for _ in 0..<5 { #expect(tracker.update(dice, elapsed: 0.1) == nil) }
         #expect(tracker.update(dice, elapsed: 0.1)?.count == 2)
     }

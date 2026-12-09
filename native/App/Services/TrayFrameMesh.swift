@@ -6,7 +6,7 @@ import simd
 enum TrayFrameMesh {
     static func make(outer: Float = 0.68, inner: Float = 0.6,
                      bottom: Float = -0.075, top: Float = 0.22,
-                     bevel: Float = 0.008) throws -> MeshResource {
+                     bevel: Float = 0.008, textureScale: SIMD2<Float> = .init(repeating: 1)) throws -> MeshResource {
         // Cross-section travels up the outside, across the rim, down the inside.
         let profile: [(extent: Float, y: Float, outward: Float, upward: Float)] = [
             (outer, bottom, 1, 0), (outer, top - bevel, 1, 0),
@@ -36,6 +36,28 @@ enum TrayFrameMesh {
             }
         }
         let stride = perimeterCount + 1
+        // Measure the scaled surface rather than vertex indices: long straight
+        // rails need more grain than the densely tessellated rounded corners.
+        // Whole repeats close the texture seam at the end of each ring.
+        for section in 0..<profile.count {
+            let offset = section * stride
+            var distances = [Float](repeating: 0, count: stride)
+            for index in 1..<stride {
+                let delta = positions[offset + index] - positions[offset + index - 1]
+                distances[index] = distances[index - 1] + simd_length(
+                    SIMD2<Float>(delta.x * textureScale.x, delta.z * textureScale.y))
+            }
+            let perimeter = max(distances[perimeterCount], 0.001)
+            let repeats = max(1, (perimeter / 1.36).rounded())
+            for index in 0..<stride {
+                var across: Float = 0
+                for row in 1...max(section, 1) where row <= section {
+                    let delta = positions[row * stride + index] - positions[(row - 1) * stride + index]
+                    across += simd_length(delta * SIMD3<Float>(textureScale.x, 1, textureScale.y))
+                }
+                uv[offset + index] = [distances[index] / perimeter * repeats, across / 0.6]
+            }
+        }
         for section in 0..<profile.count {
             let nextSection = (section + 1) % profile.count
             for index in 0..<perimeterCount {

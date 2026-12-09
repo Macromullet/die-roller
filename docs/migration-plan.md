@@ -1,6 +1,6 @@
 # Roll Room: characterization and phased migration
 
-Status: architecture reviewed and continuation authorized, 7 December 2026. Domain characterization and native session UI are implemented; the first D6 RealityKit slice is in progress. V1 uses RealityKit physics and omits Skip animation.
+Status: architecture reviewed and continuation authorized, 7 December 2026. Domain characterization and native session UI are implemented; native RealityKit physics supports D6, Colors, D8, D10, and D12 for the iPhone-only initial release. D20 is implemented but deferred pending issue #7. V1 omits Skip animation.
 
 V1 scope decision: Skip animation is excluded. Do not implement its control, accelerated simulation, parity tests or an acceleration feasibility spike. The unchanged web reference retains the feature.
 
@@ -452,3 +452,114 @@ changing its layout can preserve identity, while replacing branches may recreate
 it. Pure structs (`TrayViewport`, `FlatPlacementHint`) and the `FingerPush` math
 separate testable calculations from MainActor-owned RealityKit entities. Gesture
 impulses change momentum; the physics engine owns subsequent movement.
+
+## 16. Pre-device polish — 8 December 2026
+
+Added short opacity transitions for the Interactive controls and a smaller,
+rounded placement hint. Reduce Motion disables these transitions. A light
+SwiftUI sensory-feedback impact (0.45 intensity) triggers only when this window's
+session moves from rolling to completed, in either mode. Hardware support and
+the felt strength of feedback still require physical-device validation.
+
+Wood UV coordinates now follow measured surface distance, with whole repeats
+closing the ring seam; rounded corners no longer receive the same amount of
+grain as long straight rails. Resizing recalculates the wood mapping and scales
+both felt color and normal texture coordinates together, keeping texture density
+approximately consistent rather than stretching the original square textures.
+The texture initializer also uses the current, nondeprecated RealityKit API.
+
+## 17. Interactive vertical inertia tuning
+
+Physical-device feedback identified weak lift when the phone reverses from an
+upward movement to a downward movement. Screen-normal acceleration now uses a
+15 ms smoothing time constant instead of 60 ms, and a 9.81 × 1.15 conversion
+from g to scene acceleration. Lateral response remains at 6.5 with 60 ms
+smoothing; gravity, friction, restitution, and box dimensions are unchanged.
+This deliberate assist preserves brief reversals and gives vertical shaking
+more lift without making stationary dice slide.
+
+Impulses now integrate the accepted sensor sample interval instead of the render
+interval, with a 50 ms cap and a 20 ms reset interval after sensor gaps longer
+than 250 ms. The existing 3 g input bound remains in place. Tests cover a
+lift/reversal/landing trajectory using a simple one-dimensional floor model,
+small hand tremors, extreme vertical acceleration, and sensor timing. All 107
+tests pass on Mac and the iPhone app builds. Actual airborne feel and full
+RealityKit contact behavior still need another physical-device test.
+
+## 18. Larger dice and more energetic interactive shakes
+
+Following another physical-device test, D6 side length increases from 0.12 to
+0.18 m in both modes. Mesh vertices scale uniformly, preserving bevel and pip
+proportions; collision shapes, floor settlement height, finger contact range,
+and resting spacing follow the new size. Classic roll launch speed is preserved
+while spawn spacing is adjusted for the larger cubes.
+
+Interactive ceiling clearance doubles from 0.4 to 0.8 m above the felt, and
+invisible side extensions reach the new lid without gaps. Vertical shake assist
+increases from 1.15× to 2.4× Earth acceleration. Lateral shake gain ramps from 1×
+to 1.6× between 0.2 g and 1 g; tilt gravity and contact friction remain unchanged.
+The trajectory regression now includes ceiling contact. All 107 tests pass and
+the iPhone app builds; subjective feel still needs physical-device validation.
+
+
+## 19. Remaining die types
+
+Colors, D8, D10, D12, and D20 now render and roll in Classic and Interactive
+modes. Interactive mode preserves the selected type, and its overlay menu offers
+the same six choices as Classic. Counts remain homogeneous and limited to 1–5.
+D10 outcomes remain 1–10; color results have named swatches and no total.
+
+`tools/export-dice-shapes.cjs` reads the untouched web reference and emits static
+Swift geometry in `DieShapeCatalog.swift`. It preserves the reference face order,
+labels, normals, bevel planes, and proportions, removing duplicate/collinear
+bevel vertices. There is no JavaScript runtime or bridge in the app. All rendering,
+collision detection, and dynamics use RealityKit. Native text meshes mark the
+polyhedral faces; 6 and 9 have underlines. Colors uses the rounded cube mesh with
+six colored surfaces and no recessed pips.
+
+Scene preparation builds reusable templates with beveled convex collision hulls
+for the polyhedra. Cloning a template shares mesh resources while giving each die
+its own entity transform and physics body. The existing settlement tracker now
+uses the selected kind and transformed hull vertices to require floor contact,
+tray containment, low velocity, and a sufficiently upward-facing labeled face.
+A bevel-balanced or airborne die never receives a fabricated result. The cube
+continues to use its existing box collider and recessed-pip artwork. Classic
+launches use separated grid slots to avoid overlap with five larger dice.
+
+Tests cover every face of every kind at its actual resting height, airborne
+rejection, complete-roll settlement, hull convexity/winding, reference face labels,
+and six solid color faces. Physical motion feel still requires a real device;
+simulator testing cannot validate Core Motion input.
+
+Validation: all 118 tests pass on Mac; the iPhone app builds. iPhone 17 simulator
+checks confirmed visible results for Colors (Red/Blue), D8 (3+5), D10 (3+6),
+D12 (10+7), D20 (5+16), and five D20 (15+11+16+20+1). Interactive type changes,
+finger pushes, hidden overlays, and landscape filling also passed. A five-D20
+retry was diagnosed as a die leaning against its neighbor (alignment 0.98047,
+zero velocity, floor contact), correctly below the 0.986 face-up threshold.
+Temporary diagnostics were removed. Xcode is restored to MyApp / iPhone.
+
+## 20. iPhone-first release; D20 deferred
+
+The first release targets the iPhone device family and iOS platforms only.
+The Mac and iPad source remains available for a later release; the independent
+unit-test target still supports Mac. App Store Connect's availability choices
+for running the iOS app on Apple silicon Macs must be set separately at submission.
+
+Simulator captures reproduced isolated D20 bodies sleeping with face alignments
+of 0.96338 and 0.94290, zero velocities, and floor contact. Scoring correctly
+rejects those poses. Polyhedral colliders now use the underlying numbered-face
+hull; visual meshes retain their bevels. This alone did not resolve D20 sleeping.
+An experimental automatic recovery nudge was rejected for its visible hop and
+has been removed. The original quiet-window and retry behavior remains.
+
+D20 is excluded from both Classic and Interactive selectors and template loading
+for this release. D6, Colors, D8, D10, and D12 remain available. The D20 domain
+model, geometry, and characterization tests remain for future work. Both menus
+share `DieKind.availableCases`, keeping release availability in one place.
+[GitHub issue #7](https://github.com/Macromullet/die-roller/issues/7) records
+reproduction details, captured poses, and acceptance criteria for restoring D20
+without visible correction hops or fabricated results.
+
+Validation: all 124 unit tests pass, including release availability, captured
+invalid D20 pose rejection, and numbered collision support planes.

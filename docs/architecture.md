@@ -284,3 +284,26 @@ Production availability still requires Core Motion hardware.
 Source: [deviceMotionBody](https://developer.apple.com/documentation/coremotion/cmmotionmanager/devicemotionbody),
 consulted through Xcode DocumentationSearch against the current SDK. This API's
 availability must be reconsidered when release deployment targets are selected.
+
+
+### All native die shapes
+
+`PolyhedralDie` is an immutable, Sendable value containing reference vertices,
+beveled surfaces, and label placement. The generated `DieShapeCatalog` caches
+these values. `PolyhedralDieRenderer` owns RealityKit mesh and text construction
+on the main actor, keeping framework objects out of domain geometry. Scene-owned
+templates share resources through recursive cloning; per-roll entities own their
+poses and physics. Settlement uses each kind's hull instead of a fixed cube
+center height. Original face mappings remain the behavioral authority, while
+RealityKit determines the actual motion and final orientation.
+
+
+### Initial release availability
+
+The iPhone release offers D6, Colors, D8, D10, and D12 through a shared
+`DieKind.availableCases` list. D20 remains in the domain and geometry catalog
+but is excluded from menus and scene template preparation until natural
+settling is reliable. See [issue #7](https://github.com/Macromullet/die-roller/issues/7).
+Polyhedral collision hulls use the underlying numbered faces, while rendering
+retains the decorative bevels. Automatic recovery nudges were rejected and removed;
+strict scoring and the existing retry behavior remain.

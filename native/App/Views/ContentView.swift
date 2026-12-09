@@ -9,12 +9,16 @@ struct ContentView: View {
     }
 
     private var rollAction: ((RollRequest) -> Void)? {
-        guard scene.isReady, scene.mode == .standard, session.selectedKind == .d6 else { return nil }
+        guard scene.isReady, scene.mode == .standard, session.selectedKind.isAvailable else { return nil }
         return { request in scene.roll(request) }
     }
 
     var body: some View {
         RollScreen(session: session, scene: scene, onRoll: rollAction)
+            .sensoryFeedback(.impact(weight: .light, intensity: 0.45), trigger: session.phase) { old, new in
+                if case .rolling = old, case .completed = new { return true }
+                return false
+            }
             .onChange(of: session.selectedKind) { scene.resetPresentation(count: session.selectedCount, kind: session.selectedKind) }
             .onChange(of: session.selectedCount) { scene.resetPresentation(count: session.selectedCount, kind: session.selectedKind) }
     }
@@ -95,6 +99,7 @@ private struct InteractiveOverlay: View {
     @Bindable var session: RollSession
     let scene: DiceScene
     @Binding var showingHistory: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingControls = false
     @State private var previousPush: (location: CGPoint, time: Date)?
 
@@ -129,6 +134,12 @@ private struct InteractiveOverlay: View {
                         .accessibilityIdentifier("leaveInteractiveButton")
                         Spacer()
                         Menu {
+                            Picker("Die type", selection: $session.selectedKind) {
+                                ForEach(DieKind.availableCases, id: \.self) { kind in
+                                    Text(kind.title).tag(kind)
+                                }
+                            }
+                            .disabled(session.isRolling)
                             Picker("Number of dice", selection: $session.selectedCount) {
                                 ForEach(1...5, id: \.self) { count in
                                     Text("\(count) dice").tag(count)
@@ -140,7 +151,7 @@ private struct InteractiveOverlay: View {
                                 showingHistory = true
                             }
                         } label: {
-                            Label("\(session.selectedCount) D6", systemImage: "ellipsis.circle")
+                            Label("\(session.selectedCount) \(session.selectedKind.title)", systemImage: "ellipsis.circle")
                         }
                         .accessibilityLabel("Dice and history")
                         .accessibilityIdentifier("interactiveOptions")
@@ -148,6 +159,7 @@ private struct InteractiveOverlay: View {
                     .buttonStyle(.bordered)
                     .padding()
                     .background(.ultraThinMaterial)
+                    .transition(.opacity)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -157,17 +169,23 @@ private struct InteractiveOverlay: View {
                         .frame(maxWidth: .infinity)
                         .background(.ultraThinMaterial)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                 } else if scene.shouldSuggestLayingFlat {
-                    Text("Lay your phone flat to settle the dice.")
-                        .font(.subheadline)
+                    Text("Lay flat to settle the dice")
+                        .font(.callout)
                         .multilineTextAlignment(.center)
-                        .padding()
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding()
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(TablePalette.ivory.opacity(0.12)))
+                        .padding(20)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                         .accessibilityIdentifier("layFlatHint")
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showingControls)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: scene.shouldSuggestLayingFlat)
             .foregroundStyle(TablePalette.ivory)
             .tint(TablePalette.gold)
             .preferredColorScheme(.dark)
@@ -271,9 +289,7 @@ private struct TrayPresentation: View {
                     } else if scene.needsRetry {
                         Label("The dice need another throw.", systemImage: "arrow.clockwise")
                             .foregroundStyle(TablePalette.gold)
-                    } else if session.selectedKind != .d6 {
-                        Text("D6 is available now. More dice are coming.")
-                            .foregroundStyle(.secondary)
+
                     }
                 }
             } else {
@@ -291,7 +307,7 @@ private struct RollControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Picker("Die type", selection: $session.selectedKind) {
-                ForEach(DieKind.allCases, id: \.self) { kind in
+                ForEach(DieKind.availableCases, id: \.self) { kind in
                     Text(kind.title).tag(kind)
                 }
             }

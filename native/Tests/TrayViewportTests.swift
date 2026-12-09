@@ -28,12 +28,12 @@ struct TrayViewportTests {
             .init(position: position, orientation: [0, 0, 0, 1],
                   linearVelocity: .zero, angularVelocity: .zero)
         }
-        let nearEnd = snapshot([0, 0.06, 1])
+        let nearEnd = snapshot([0, CubeSettlement.side / 2, 1])
         #expect(CubeSettlement.outcome(for: nearEnd) == nil)
         #expect(CubeSettlement.outcome(for: nearEnd, halfExtents: viewport.halfExtents) != nil)
-        let outside = snapshot([0, 0.06, viewport.halfExtents.y])
+        let outside = snapshot([0, CubeSettlement.side / 2, viewport.halfExtents.y])
         #expect(CubeSettlement.outcome(for: outside, halfExtents: viewport.halfExtents) == nil)
-        #expect(CubeSettlement.outcome(for: snapshot([0.58, 0.06, 0]), halfExtents: viewport.halfExtents) == nil)
+        #expect(CubeSettlement.outcome(for: snapshot([0.58, CubeSettlement.side / 2, 0]), halfExtents: viewport.halfExtents) == nil)
         var tracker = CubeSettlement.Tracker()
         var result: [DieOutcome]?
         for _ in 0..<7 { result = tracker.update([nearEnd], elapsed: 0.1, halfExtents: viewport.halfExtents) }

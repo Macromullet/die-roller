@@ -1,8 +1,8 @@
 import simd
 
-/// Meter-based tolerances for the first D6 physics slice.
+/// Shared meter-based settlement checks for cubes and convex polyhedral dice.
 nonisolated enum CubeSettlement {
-    static let side: Float = 0.12
+    static let side: Float = 0.18
     static let trayHalfWidth: Float = 0.6
 
     struct Snapshot: Sendable {
@@ -12,7 +12,7 @@ nonisolated enum CubeSettlement {
         let angularVelocity: SIMD3<Float>
     }
 
-    static func outcome(for snapshot: Snapshot,
+    static func outcome(for snapshot: Snapshot, kind: DieKind = .d6,
                         halfExtents: SIMD2<Float> = .init(repeating: trayHalfWidth)) -> DieOutcome? {
         let components = [snapshot.position.x, snapshot.position.y, snapshot.position.z,
                           snapshot.linearVelocity.x, snapshot.linearVelocity.y, snapshot.linearVelocity.z,
@@ -21,12 +21,25 @@ nonisolated enum CubeSettlement {
               simd_length(snapshot.linearVelocity) < 0.015,
               simd_length(snapshot.angularVelocity) < 0.08,
               halfExtents.x.isFinite, halfExtents.y.isFinite,
-              abs(snapshot.position.x) < halfExtents.x - side / 2,
-              abs(snapshot.position.z) < halfExtents.y - side / 2,
-              abs(snapshot.position.y - side / 2) < 0.006,
-              let reading = FaceScoring.read(kind: .d6, orientation: SIMD4<Double>(snapshot.orientation)),
+              let reading = FaceScoring.read(kind: kind, orientation: SIMD4<Double>(snapshot.orientation)),
               reading.isFaceUp else { return nil }
+        let rotation = simd_quatf(vector: normalize(snapshot.orientation))
+        let points = collisionVertices(for: kind).map { rotation.act($0) + snapshot.position }
+        guard let lowest = points.map(\.y).min(), abs(lowest) < 0.006,
+              points.allSatisfy({ abs($0.x) < halfExtents.x + 0.005 && abs($0.z) < halfExtents.y + 0.005 })
+        else { return nil }
         return reading.outcome
+    }
+
+    static func collisionVertices(for kind: DieKind) -> [SIMD3<Float>] {
+        if let shape = DieShapeCatalog.shape(for: kind) { return shape.collisionVertices }
+        return [-1, 1].flatMap { x in [-1, 1].flatMap { y in [-1, 1].map { z in
+            SIMD3<Float>(Float(x), Float(y), Float(z)) * (side / 2)
+        } } }
+    }
+
+    static func restingHeight(kind: DieKind, orientation: simd_quatf) -> Float {
+        -(collisionVertices(for: kind).map { orientation.act($0).y }.min() ?? -side / 2)
     }
 
     struct Tracker {
@@ -64,10 +77,10 @@ nonisolated enum CubeSettlement {
             stoppedWithoutResult = stillTime >= 0.8
         }
 
-        mutating func update(_ snapshots: [Snapshot], elapsed: Double,
+        mutating func update(_ snapshots: [Snapshot], elapsed: Double, kind: DieKind = .d6,
                              halfExtents: SIMD2<Float> = .init(repeating: trayHalfWidth)) -> [DieOutcome]? {
             observeMotion(snapshots, elapsed: elapsed)
-            let outcomes = snapshots.compactMap { CubeSettlement.outcome(for: $0, halfExtents: halfExtents) }
+            let outcomes = snapshots.compactMap { CubeSettlement.outcome(for: $0, kind: kind, halfExtents: halfExtents) }
             guard !snapshots.isEmpty, outcomes.count == snapshots.count,
                   elapsed.isFinite, elapsed > 0, elapsed <= 0.15 else {
                 quietTime = 0

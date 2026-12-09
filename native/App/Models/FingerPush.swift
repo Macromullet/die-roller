@@ -22,10 +22,10 @@ nonisolated enum FingerPush {
         let center = SIMD2<Float>(diePosition.x, diePosition.z)
         let fraction = min(max(simd_dot(center - a, segment) / lengthSquared, 0), 1)
         let contact = a + segment * fraction
-        guard simd_distance(center, contact) < 0.10 else { return nil }
+        guard simd_distance(center, contact) < CubeSettlement.side / 2 + 0.04 else { return nil }
         let speed = min(sqrt(lengthSquared) / Float(elapsed) * 0.65, 2)
         let velocity = simd_normalize(segment) * speed
         return Hit(velocityChange: [velocity.x, min(0.25, speed * 0.12), velocity.y],
-                   contactOffset: [contact.x - center.x, 0.025, contact.y - center.y])
+                   contactOffset: [contact.x - center.x, CubeSettlement.side * (0.025 / 0.12), contact.y - center.y])
     }
 }

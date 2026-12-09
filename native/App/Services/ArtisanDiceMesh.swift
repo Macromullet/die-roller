@@ -11,23 +11,25 @@ nonisolated enum ArtisanDiceMesh {
         let materials: [UInt32]
     }
 
-    static func geometry() -> Geometry {
+    static func geometry(kind: DieKind = .d6) -> Geometry {
         var positions: [SIMD3<Float>] = []
         var normals: [SIMD3<Float>] = []
         var indices: [UInt32] = []
         var materials: [UInt32] = []
         let sectors = 48
         let rings: [Float] = [0.002, 0.004, 0.006, 0.008, 0.009, 0.010, 0.012, 0.014]
-        let half = CubeSettlement.side / 2
+        // Author the detailed surface at its original size, then scale every
+        // position uniformly so bevels, pip spacing, and recess depths grow together.
+        let half: Float = 0.06
         let radius: Float = 0.011
         let inner = half - radius
 
-        for face in DieCatalog.faces(for: .d6) {
+        for (faceIndex, face) in DieCatalog.faces(for: .d6).enumerated() {
             guard case .number(let value) = face.outcome else { continue }
             let rotation = simd_quatf(from: [0, 0, 1], to: SIMD3<Float>(face.normal))
             for row in -1...1 {
                 for column in -1...1 {
-                    let pip = hasPip(value, column: column, row: row)
+                    let pip = kind != .color && hasPip(value, column: column, row: row)
                     let center = SIMD2<Float>(Float(column), Float(row)) * 0.032
                     func surface(_ uv: SIMD2<Float>) -> SIMD3<Float> {
                         let raw = SIMD3<Float>(uv.x, uv.y, half)
@@ -45,7 +47,7 @@ nonisolated enum ArtisanDiceMesh {
                         let epsilon: Float = 0.00002
                         let du = surface(uv + [epsilon, 0]) - surface(uv - [epsilon, 0])
                         let dv = surface(uv + [0, epsilon]) - surface(uv - [0, epsilon])
-                        positions.append(rotation.act(surface(uv)))
+                        positions.append(rotation.act(surface(uv)) * (CubeSettlement.side / 0.12))
                         normals.append(rotation.act(normalize(cross(du, dv))))
                     }
                     let start = UInt32(positions.count)
@@ -69,7 +71,7 @@ nonisolated enum ArtisanDiceMesh {
                     for sector in 0..<sectors {
                         let next = (sector + 1) % sectors
                         indices += [start, start + 1 + UInt32(sector), start + 1 + UInt32(next)]
-                        materials.append(pip ? 1 : 0)
+                        materials.append(kind == .color ? UInt32(faceIndex) : (pip ? 1 : 0))
                     }
                     for ring in 1...rings.count {
                         for sector in 0..<sectors {
@@ -80,7 +82,8 @@ nonisolated enum ArtisanDiceMesh {
                             let d = start + 1 + UInt32((ring - 1) * sectors + next)
                             indices += [a, b, c, a, c, d]
                             let dark = pip && ring <= 4
-                            materials += [dark ? 1 : 0, dark ? 1 : 0]
+                            let material: UInt32 = kind == .color ? UInt32(faceIndex) : (dark ? 1 : 0)
+                            materials += [material, material]
                         }
                     }
                 }
@@ -89,8 +92,8 @@ nonisolated enum ArtisanDiceMesh {
         return Geometry(positions: positions, normals: normals, indices: indices, materials: materials)
     }
 
-    @MainActor static func make() throws -> MeshResource {
-        let geometry = geometry()
+    @MainActor static func make(kind: DieKind = .d6) throws -> MeshResource {
+        let geometry = geometry(kind: kind)
         var descriptor = MeshDescriptor(name: "Rounded ivory D6 with recessed pips")
         descriptor.positions = MeshBuffers.Positions(geometry.positions)
         descriptor.normals = MeshBuffers.Normals(geometry.normals)

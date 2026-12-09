@@ -17,6 +17,7 @@ nonisolated struct DeviceMotionPolicy {
     struct Response {
         let gravity: SIMD3<Float>
         let shakeAcceleration: SIMD3<Float>
+        let impulseDuration: Float
         let isFaceUpAndStill: Bool
         let shouldBeginRoll: Bool
     }
@@ -43,13 +44,25 @@ nonisolated struct DeviceMotionPolicy {
         if referenceGravity == nil { referenceGravity = sample.gravity }
         let magnitude = simd_length(sample.acceleration)
         let bounded = magnitude > 3 ? sample.acceleration * (3 / magnitude) : sample.acceleration
-        let alpha = Float(1 - exp(-min(delta, 0.1) / 0.06))
-        filteredShake += (bounded - filteredShake) * alpha
+        // Keep lateral smoothing, but preserve brief reversals along the screen normal.
+        // A downward acceleration of the tray must leave the dice airborne.
+        let interval = min(delta, 0.1)
+        let lateralAlpha = Float(1 - exp(-interval / 0.06))
+        let normalAlpha = Float(1 - exp(-interval / 0.015))
+        filteredShake += (bounded - filteredShake) * SIMD3(lateralAlpha, lateralAlpha, normalAlpha)
+        // Core Motion reports g. Use near-Earth acceleration for vertical motion,
+        // with a playful 2.4× normal-axis assist against our softer 6.5 m/s² gravity.
+        // Strong shakes also amplify lateral motion; gentle tilts retain their feel.
+        let vigorousGain = 1 + min(max(magnitude - 0.2, 0), 0.8) * 0.75
+        let shakeAcceleration = -Self.sceneVector(filteredShake) * SIMD3<Float>(6.5 * vigorousGain, 9.81 * 2.4, 6.5 * vigorousGain)
         let meaningfulMotion = magnitude > 0.18 || simd_length(sample.rotationRate) > 0.45 ||
             simd_distance(sample.gravity, referenceGravity ?? sample.gravity) > 0.18
         return Response(
             gravity: Self.sceneVector(sample.gravity) * 6.5,
-            shakeAcceleration: -Self.sceneVector(filteredShake) * 6.5,
+            shakeAcceleration: shakeAcceleration,
+            // Integrate each accepted sensor sample once, independent of render rate.
+            // Never integrate across a pause or missing sensor stream.
+            impulseDuration: Float(delta > 0.25 ? 0.02 : min(delta, 0.05)),
             isFaceUpAndStill: sample.gravity.z < -0.96 && magnitude < 0.08 &&
                 simd_length(sample.rotationRate) < 0.15 && simd_length(filteredShake) < 0.08,
             shouldBeginRoll: meaningfulMotion
