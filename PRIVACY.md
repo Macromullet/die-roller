@@ -25,10 +25,15 @@ connection information, including IP addresses, when you visit. See the
 
 ## Support
 
+If you email [support@centerofnothing.com](mailto:support@centerofnothing.com),
+your email address and the information you choose to send are used to respond
+to your request. Support email is handled through iCloud Mail. Please do not
+send sensitive personal information.
+
 If you submit a GitHub issue, the information you provide is public and is used
 to investigate and respond to your request. Do not post sensitive personal
 information. GitHub handles your account and submitted content under its own
 privacy policy.
 
-For questions about this policy, use the contact options on our
-[support page](SUPPORT.md).
+For questions about this policy, email
+[support@centerofnothing.com](mailto:support@centerofnothing.com).
