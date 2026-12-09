@@ -37,13 +37,15 @@ After this branch merges to main, use:
 
 The policy distinguishes native in-memory history from the reference web app's
 browser storage and describes GitHub hosting/support separately. A public support
-email still needs to be provided before App Store submission; GitHub Issues are
-available for public bug reports.
+email is support@centerofnothing.com, confirmed working by the owner. GitHub
+Issues are available for public bug reports.
 
 ## Remaining submission work
 
-- Add the owner's chosen public support email and confirm both GitHub URLs work.
-- Add an easily accessible privacy-policy link inside the app.
+- Publish the updated support contact and confirm both GitHub URLs work.
+- The current source includes Privacy Policy in the Classic footer and Interactive
+  options menu, opening the public GitHub policy. Upload an updated build to
+  include this change; the previously uploaded build 1 predates it.
 - Capture App Store screenshots from the final build.
 - Set the price to Free in the existing App Store Connect app record.
 - Complete privacy, age rating, rights, review contact, and territory questions.

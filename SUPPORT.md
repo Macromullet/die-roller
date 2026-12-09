@@ -1,7 +1,9 @@
 # Roll Room support
 
-Roll Room is a dice tray for the web and iPhone. For help, bug reports, and feature
-requests, [open a GitHub issue](https://github.com/Macromullet/die-roller/issues/new).
+Roll Room is a dice tray for the web and iPhone. For help, email
+[support@centerofnothing.com](mailto:support@centerofnothing.com).
+For public bug reports and feature requests,
+[open a GitHub issue](https://github.com/Macromullet/die-roller/issues/new).
 A GitHub account is required to submit an issue; existing reports are public.
 Do not include private information in a public issue.
 

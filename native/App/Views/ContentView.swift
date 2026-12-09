@@ -75,6 +75,12 @@ struct RollScreen: View {
                             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.06)))
                         }
                     }
+                    if !interactive {
+                        PrivacyPolicyLink()
+                            .font(.footnote)
+                            .frame(minHeight: 44)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
                 .padding(interactive ? 0 : 24)
                 .frame(maxWidth: interactive ? .infinity : 1180)
@@ -92,6 +98,17 @@ struct RollScreen: View {
         .foregroundStyle(TablePalette.ivory)
         .tint(TablePalette.gold)
         .preferredColorScheme(.dark)
+    }
+}
+
+private struct PrivacyPolicyLink: View {
+    private let destination = URL(string: "https://github.com/Macromullet/die-roller/blob/main/PRIVACY.md")
+
+    var body: some View {
+        if let destination {
+            Link("Privacy Policy", destination: destination)
+                .accessibilityIdentifier("privacyPolicyLink")
+        }
     }
 }
 
@@ -150,6 +167,8 @@ private struct InteractiveOverlay: View {
                                 scene.stopMotion(session: session)
                                 showingHistory = true
                             }
+                            Divider()
+                            PrivacyPolicyLink()
                         } label: {
                             Label("\(session.selectedCount) \(session.selectedKind.title)", systemImage: "ellipsis.circle")
                         }
