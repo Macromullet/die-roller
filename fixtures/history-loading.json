@@ -1,0 +1,319 @@
+{
+  "schemaVersion": 1,
+  "referenceHashes": {
+    "web/index.html": "158b94c1609e91c561dd453c2528aff57624de078fc42c9e8098b10c424b3654",
+    "web/js/app.js": "111a31bda712b37ca1f0e2a566864a4e6a118f051ee3139038d95fe334a4af78",
+    "web/js/camera.js": "84f26b6bef81b94df7930a66534d88c2f20063752509a84ccefb95e7074185e3",
+    "web/js/canvas-renderer.js": "9aa448ea32ce6714bda6133283599472a7cb27f995611cfa8342cd5b284303f7",
+    "web/js/dice-catalog.js": "41da5453a62e093d98c4b87f97b2022d5f6efcfacb0fce2485c3d61364ca8356",
+    "web/js/geometry.js": "d895c6a5d3fd2c1d593398e7033c6de024254d87571e797ccef9d352da2d91b0",
+    "web/js/physics.js": "a6a87e4ad7928596e6a677399e56558cbce3d3b7dd53bd70c47b9f484e4dceaa",
+    "web/js/ray-tracer.js": "92798676e4c9feef918bcfcb1e6673d3701ba2cd1356d4af95a689885b5de4b0",
+    "web/js/shaders.js": "7f4d04c682cdb888b2bb50ee71c1c95c85130c8a0e5fc98fb69fa68972801892",
+    "web/styles.css": "e3f24c4e8669bc586e7940308e948e280ffd9685f938d4fff0ae1495112ea3c9",
+    "web/test-dice-catalog.cjs": "8e269dde02514649f94a6148b5463ecb535788ab68991859caed288300f6dde0",
+    "web/test-wall-physics.cjs": "b279feb176219287a82eb8cadb4c0061d69739843383b758f283780c2d3a9180"
+  },
+  "cases": [
+    {
+      "id": "empty",
+      "stored": "[]",
+      "expected": []
+    },
+    {
+      "id": "null-root",
+      "stored": "null",
+      "expected": []
+    },
+    {
+      "id": "object-root",
+      "stored": "{\"type\":\"d6\",\"values\":[1]}",
+      "expected": []
+    },
+    {
+      "id": "string-root",
+      "stored": "\"not history\"",
+      "expected": []
+    },
+    {
+      "id": "missing-storage",
+      "stored": null,
+      "expected": []
+    },
+    {
+      "id": "malformed-json",
+      "stored": "[{broken",
+      "expected": []
+    },
+    {
+      "id": "storage-unavailable",
+      "stored": null,
+      "storageThrows": true,
+      "expected": []
+    },
+    {
+      "id": "legacy-d6",
+      "stored": "[[1,6],[3,3]]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            1,
+            6
+          ]
+        },
+        {
+          "type": "d6",
+          "values": [
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d6-valid-range",
+      "stored": "[{\"type\":\"d6\",\"values\":[1,6]}]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            1,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "color-valid-range",
+      "stored": "[{\"type\":\"color\",\"values\":[0,5]}]",
+      "expected": [
+        {
+          "type": "color",
+          "values": [
+            0,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d8-valid-range",
+      "stored": "[{\"type\":\"d8\",\"values\":[1,8]}]",
+      "expected": [
+        {
+          "type": "d8",
+          "values": [
+            1,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d10-valid-range",
+      "stored": "[{\"type\":\"d10\",\"values\":[1,10]}]",
+      "expected": [
+        {
+          "type": "d10",
+          "values": [
+            1,
+            10
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d12-valid-range",
+      "stored": "[{\"type\":\"d12\",\"values\":[1,12]}]",
+      "expected": [
+        {
+          "type": "d12",
+          "values": [
+            1,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d20-valid-range",
+      "stored": "[{\"type\":\"d20\",\"values\":[1,20]}]",
+      "expected": [
+        {
+          "type": "d20",
+          "values": [
+            1,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mixed-legacy-modern",
+      "stored": "[[6],{\"type\":\"d10\",\"values\":[10]},{\"type\":\"color\",\"values\":[0,5]}]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            6
+          ]
+        },
+        {
+          "type": "d10",
+          "values": [
+            10
+          ]
+        },
+        {
+          "type": "color",
+          "values": [
+            0,
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicates-preserved",
+      "stored": "[{\"type\":\"d6\",\"values\":[3]},{\"type\":\"d6\",\"values\":[3]}]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            3
+          ]
+        },
+        {
+          "type": "d6",
+          "values": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "id": "invalid-shapes",
+      "stored": "[null,false,7,\"d6\",{},[],{\"type\":\"d6\"},{\"values\":[1]},{\"type\":\"unknown\",\"values\":[1]},{\"type\":\"d6\",\"values\":\"1\"},{\"type\":\"d6\",\"values\":null}]",
+      "expected": []
+    },
+    {
+      "id": "invalid-values",
+      "stored": "[{\"type\":\"d6\",\"values\":[true]},{\"type\":\"d6\",\"values\":[\"1\"]},{\"type\":\"d6\",\"values\":[1.5]},{\"type\":\"d6\",\"values\":[0]},{\"type\":\"d6\",\"values\":[-1]},{\"type\":\"d6\",\"values\":[7]},{\"type\":\"d10\",\"values\":[11]},{\"type\":\"color\",\"values\":[-1]},{\"type\":\"color\",\"values\":[6]},{\"type\":\"d6\",\"values\":[1,null]},{\"type\":\"d6\",\"values\":[1,2,3,4,5,6]}]",
+      "expected": []
+    },
+    {
+      "id": "filter-before-limit",
+      "stored": "[null,{},[],false,\"bad\",{\"type\":\"d6\",\"values\":[9]},{\"type\":\"d20\",\"values\":[1]},{\"type\":\"d20\",\"values\":[2]},{\"type\":\"d20\",\"values\":[3]},{\"type\":\"d20\",\"values\":[4]},{\"type\":\"d20\",\"values\":[5]},{\"type\":\"d20\",\"values\":[6]},{\"type\":\"d20\",\"values\":[7]},{\"type\":\"d20\",\"values\":[8]}]",
+      "expected": [
+        {
+          "type": "d20",
+          "values": [
+            1
+          ]
+        },
+        {
+          "type": "d20",
+          "values": [
+            2
+          ]
+        },
+        {
+          "type": "d20",
+          "values": [
+            3
+          ]
+        },
+        {
+          "type": "d20",
+          "values": [
+            4
+          ]
+        },
+        {
+          "type": "d20",
+          "values": [
+            5
+          ]
+        },
+        {
+          "type": "d20",
+          "values": [
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "valid-among-invalid",
+      "stored": "[{\"type\":\"d6\",\"values\":[1]},{\"type\":\"d6\",\"values\":[false]},{\"type\":\"d8\",\"values\":[8]},{\"type\":\"color\",\"values\":[5]},{\"type\":\"d6\",\"values\":[]}]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            1
+          ]
+        },
+        {
+          "type": "d8",
+          "values": [
+            8
+          ]
+        },
+        {
+          "type": "color",
+          "values": [
+            5
+          ]
+        }
+      ]
+    },
+    {
+      "id": "extra-fields",
+      "stored": "[{\"type\":\"d12\",\"values\":[12],\"total\":999,\"ignored\":\"extra\"}]",
+      "expected": [
+        {
+          "type": "d12",
+          "values": [
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "five-dice",
+      "stored": "[{\"type\":\"d20\",\"values\":[20,20,20,20,20]}]",
+      "expected": [
+        {
+          "type": "d20",
+          "values": [
+            20,
+            20,
+            20,
+            20,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integer-json-notation",
+      "stored": "[{\"type\":\"d6\",\"values\":[1.0,2e0]},{\"type\":\"color\",\"values\":[-0]}]",
+      "expected": [
+        {
+          "type": "d6",
+          "values": [
+            1,
+            2
+          ]
+        },
+        {
+          "type": "color",
+          "values": [
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

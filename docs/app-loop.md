@@ -1,6 +1,6 @@
 # App loop and UI
 
-**Read alongside:** [app.js](../js/app.js), [index.html](../index.html), and [styles.css](../styles.css).
+**Read alongside:** [app.js](../web/js/app.js), [index.html](../web/index.html), and [styles.css](../web/styles.css).
 
 ## Browser frames are not physics steps
 

@@ -1,6 +1,6 @@
 # Camera and rendering
 
-**Read alongside:** [camera.js](../js/camera.js), [ray-tracer.js](../js/ray-tracer.js), [shaders.js](../js/shaders.js), and [canvas-renderer.js](../js/canvas-renderer.js).
+**Read alongside:** [camera.js](../web/js/camera.js), [ray-tracer.js](../web/js/ray-tracer.js), [shaders.js](../web/js/shaders.js), and [canvas-renderer.js](../web/js/canvas-renderer.js).
 
 ## Two views of the same scene
 
