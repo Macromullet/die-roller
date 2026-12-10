@@ -26,6 +26,9 @@ final class DiceScene {
         return motionSource.isAvailable
     }
     @ObservationIgnored private var enclosure = Entity()
+    @ObservationIgnored private var world = Entity()
+    @ObservationIgnored private var collapseElapsed: Double?
+    private(set) var isConsumed = false
     @ObservationIgnored private var trayParts: [Entity] = []
     @ObservationIgnored private var woodFrame: ModelEntity?
     @ObservationIgnored private var feltFloor: ModelEntity?
@@ -45,16 +48,141 @@ final class DiceScene {
     @ObservationIgnored private var elapsed: Double = 0
     @ObservationIgnored private var templates: [DieKind: ModelEntity] = [:]
     private(set) var preparationFailed = false
+    private(set) var preferences = TrayPreferences()
+    private(set) var preferencesFailed = false
+    @ObservationIgnored private var keyLight: DirectionalLight?
+    @ObservationIgnored private var fillLight: PointLight?
+    @ObservationIgnored private var environmentLight: Entity?
+    @ObservationIgnored private var themeMaterials: [TrayTheme: [PhysicallyBasedMaterial]] = [:]
+    @ObservationIgnored private var inlay: ModelEntity?
+    var reduceMotion = false
+    @ObservationIgnored private var surfaceMaterials: [TableSurface: PhysicallyBasedMaterial] = [:]
+    @ObservationIgnored private var diceMaterials: [DiceMaterial: PhysicallyBasedMaterial] = [:]
+
+    func applyPreferences(_ value: TrayPreferences) {
+        if value != preferences {
+            resetSingularity()
+        }
+        preferences = value
+        guard isReady else { return }
+        do {
+            let finish: PhysicallyBasedMaterial
+            if let cached = diceMaterials[value.diceMaterial] {
+                finish = cached
+            } else {
+                finish = try TrayMaterials.dice(value.diceMaterial)
+                diceMaterials[value.diceMaterial] = finish
+            }
+            let surface: PhysicallyBasedMaterial
+            if let cached = surfaceMaterials[value.tableSurface] {
+                surface = cached
+            } else {
+                surface = try TrayMaterials.surface(value.tableSurface)
+                surfaceMaterials[value.tableSurface] = surface
+            }
+            let theme: [PhysicallyBasedMaterial]
+            if let cached = themeMaterials[value.theme] {
+                theme = cached
+            } else {
+                theme = [try TrayMaterials.themed(value.theme, rail: true),
+                         try TrayMaterials.themed(value.theme, rail: false)]
+                themeMaterials[value.theme] = theme
+            }
+            woodFrame?.model?.materials = [theme[0]]
+            inlay?.model?.materials = [value.theme == .classic ? TrayMaterials.brass() : TrayMaterials.ivory()]
+            for (kind, die) in templates { styleDie(die, kind: kind, finish: finish) }
+            for die in dice {
+                let kind = DieKind(rawValue: die.name) ?? .d6
+                styleDie(die, kind: kind, finish: finish)
+            }
+            var floorMaterial = value.tableSurface == .felt ? theme[1] : surface
+            floorMaterial.textureCoordinateTransform.scale = [trayScale.x, trayScale.z]
+            feltFloor?.model?.materials = [floorMaterial]
+            feltFloor?.physicsBody?.material = .generate(
+                friction: value.tableSurface.friction, restitution: value.tableSurface.restitution)
+            setGravity([0, -value.gravityAcceleration, 0])
+            applyLighting()
+            preferencesFailed = false
+        } catch {
+            preferencesFailed = true
+        }
+    }
+
+    private func styleDie(_ die: ModelEntity, kind: DieKind, finish: PhysicallyBasedMaterial) {
+        die.name = kind.rawValue
+        let appearance = die.findEntity(named: "appearance") as? ModelEntity ?? die
+        let ink = TrayMaterials.markings(for: preferences.diceMaterial)
+        if kind == .color {
+            appearance.model?.materials = PolyhedralDieRenderer.colorMaterials(base: finish)
+        } else if kind == .d6 {
+            appearance.model?.materials = [finish, ink]
+        } else {
+            appearance.model?.materials = [finish]
+            func styleLabels(_ entity: Entity) {
+                for child in entity.children {
+                    if let model = child as? ModelEntity { model.model?.materials = [ink] }
+                    styleLabels(child)
+                }
+            }
+            styleLabels(appearance)
+        }
+        guard let shapes = die.collision?.shapes else { return }
+        var body = PhysicsBodyComponent(shapes: shapes, mass: preferences.diceMaterial.mass,
+            material: .generate(friction: preferences.diceMaterial.friction,
+                                restitution: preferences.diceMaterial.restitution),
+            mode: die.physicsBody?.mode ?? .dynamic)
+        body.isContinuousCollisionDetectionEnabled = true
+        die.physicsBody = body
+    }
+
+    private func applyLighting() {
+        guard let key = keyLight, let fill = fillLight else { return }
+        switch preferences.lighting {
+        case .studio:
+            key.light.intensity = 2200
+            key.light.color = .init(red: 1, green: 0.88, blue: 0.72, alpha: 1)
+            key.look(at: .zero, from: [-1.5, 3, 1], relativeTo: nil)
+            fill.light.intensity = 500
+            fill.light.color = .init(red: 0.76, green: 0.85, blue: 1, alpha: 1)
+        case .goldenHour:
+            key.light.intensity = 3200
+            key.light.color = .init(red: 1, green: 0.62, blue: 0.3, alpha: 1)
+            key.look(at: .zero, from: [-2, 1.5, 1], relativeTo: nil)
+            fill.light.intensity = 350
+            fill.light.color = .init(red: 1, green: 0.8, blue: 0.62, alpha: 1)
+        case .moonlight:
+            key.light.intensity = 1800
+            key.light.color = .init(red: 0.48, green: 0.67, blue: 1, alpha: 1)
+            key.look(at: .zero, from: [2, 2, -1], relativeTo: nil)
+            fill.light.intensity = 400
+            fill.light.color = .init(red: 0.75, green: 0.5, blue: 1, alpha: 1)
+        case .dramatic:
+            key.light.intensity = 4200
+            key.light.color = .init(red: 1, green: 0.92, blue: 0.82, alpha: 1)
+            key.look(at: .zero, from: [-1, 2, -1.5], relativeTo: nil)
+            fill.light.intensity = 120
+            fill.light.color = .init(red: 0.4, green: 0.65, blue: 1, alpha: 1)
+        }
+        if var light = environmentLight?.components[ImageBasedLightComponent.self] {
+            light.intensityExponent = preferences.lighting == .studio ? 2 : 0.6
+            environmentLight?.components.set(light)
+        }
+    }
 
     func prepare() {
         // Each RealityView owns a fresh entity tree. Reusing an entity while the
         // previous RealityView is being removed can detach it from its new scene.
         isReady = false
         root = Entity()
+        world = Entity()
+        root.addChild(world)
         enclosure = Entity()
+        collapseElapsed = nil
+        isConsumed = false
         trayParts = []
         trayScale = .init(repeating: 1)
         dice = []
+        environmentLight = nil
         do {
             templates = [:]
             for kind in DieKind.availableCases {
@@ -68,6 +196,13 @@ final class DiceScene {
                         kind == .color ? PolyhedralDieRenderer.colorMaterials() : [TrayMaterials.ivory(), TrayMaterials.ink()])
                     shape = .generateBox(size: .init(repeating: CubeSettlement.side))
                 }
+                // Visual deformation never changes the collision hull or face normals.
+                let appearance = ModelEntity()
+                appearance.name = "appearance"
+                appearance.model = die.model
+                die.model = nil
+                for child in Array(die.children) { appearance.addChild(child) }
+                die.addChild(appearance)
                 die.collision = CollisionComponent(shapes: [shape])
                 var body = PhysicsBodyComponent(shapes: [shape], mass: 0.03,
                     material: .generate(friction: 0.8, restitution: 0.46), mode: .dynamic)
@@ -85,12 +220,14 @@ final class DiceScene {
             camera.look(at: [0, 0.02, 0], from: [0, 2.0, 1.35], relativeTo: nil)
             root.addChild(camera)
             let key = DirectionalLight()
+            keyLight = key
             key.light.intensity = 2200
             key.light.color = .init(red: 1, green: 0.88, blue: 0.72, alpha: 1)
             key.shadow = .init(maximumDistance: 5, depthBias: 1)
             key.look(at: .zero, from: [-1.5, 3, 1], relativeTo: nil)
             root.addChild(key)
             let fill = PointLight()
+            fillLight = fill
             fill.light.intensity = 500
             fill.light.color = .init(red: 0.76, green: 0.85, blue: 1, alpha: 1)
             fill.light.attenuationRadius = 5
@@ -101,12 +238,13 @@ final class DiceScene {
             simulation.gravity = [0, -6.5, 0]
             root.components.set(simulation)
             let frame = ModelEntity(mesh: try TrayFrameMesh.make(), materials: [wood])
-            root.addChild(frame)
+            world.addChild(frame)
             woodFrame = frame
             trayParts.append(frame)
             let inlay = ModelEntity(mesh: try TrayFrameMesh.make(outer: 0.643, inner: 0.637,
                 bottom: 0.2201, top: 0.221, bevel: 0.0003), materials: [TrayMaterials.brass()])
-            root.addChild(inlay)
+            self.inlay = inlay
+            world.addChild(inlay)
             trayParts.append(inlay)
             // Felt surface stays at y = 0, preserving the settlement coordinate system.
             feltFloor = addWall(size: [1.2, 0.03, 1.2], position: [0, -0.015, 0], material: felt,
@@ -124,6 +262,7 @@ final class DiceScene {
             }
             preparationFailed = false
             isReady = true
+            applyPreferences(preferences)
             resetPresentation()
         } catch {
             preparationFailed = true
@@ -146,8 +285,8 @@ final class DiceScene {
             barrier(size: [0.08, 1.4, 1.36], position: [sign * 0.64, 0.92, 0])
             barrier(size: [1.2, 1.4, 0.08], position: [0, 0.92, sign * 0.64])
         }
-        enclosure.isEnabled = false
-        root.addChild(enclosure)
+        enclosure.isEnabled = true
+        world.addChild(enclosure)
     }
 
     func setMode(_ newMode: TrayMode, session: RollSession) {
@@ -157,14 +296,14 @@ final class DiceScene {
         cancel(session: session)
         session.resetCurrentRoll()
         mode = newMode
-        enclosure.isEnabled = newMode == .interactive
+        enclosure.isEnabled = true
         motionPolicy = DeviceMotionPolicy()
         motionUnavailable = false
         faceUp = false
         flatPlacementHint = FlatPlacementHint()
         shouldSuggestLayingFlat = false
         timeSinceMotion = 0
-        setGravity([0, -6.5, 0])
+        setGravity([0, -preferences.gravityAcceleration, 0])
         if newMode == .interactive {
             applyViewport()
         } else {
@@ -251,20 +390,21 @@ final class DiceScene {
         flatPlacementHint.update(gravityZ: sample.gravity.z)
         shouldSuggestLayingFlat = flatPlacementHint.isVisible
 
-        if request == nil, response.shouldBeginRoll {
+        if !preferences.isZeroGravity, request == nil, response.shouldBeginRoll {
             request = session.beginRoll()
             tracker = CubeSettlement.Tracker()
             needsRetry = false
         }
-        let gravityChange = response.gravity - lastGravity
-        setGravity(response.gravity)
+        let gravity = response.gravity * (preferences.gravityAcceleration / 6.5)
+        let gravityChange = gravity - lastGravity
+        setGravity(gravity)
         for die in dice {
             if die.physicsBody?.mode != .dynamic { die.physicsBody?.mode = .dynamic }
             // Shake acceleration is opposite the box's translation. The small
             // gravity-change impulse wakes sleeping bodies when the box tilts.
             let acceleration = response.shakeAcceleration + gravityChange
             if simd_length(acceleration) > 0.01 {
-                die.applyLinearImpulse(acceleration * response.impulseDuration * 0.03, relativeTo: root)
+                die.applyLinearImpulse(acceleration * response.impulseDuration * preferences.diceMaterial.mass, relativeTo: root)
             }
         }
         guard let request else { return }
@@ -295,12 +435,12 @@ final class DiceScene {
     }
 
     func pushDice(from start: SIMD2<Float>, to end: SIMD2<Float>, elapsed: Double, session: RollSession) {
-        guard mode == .interactive, isReady else { return }
+        guard mode == .interactive, isReady, !preferences.isBlackHole else { return }
         for die in dice where !pushedDice.contains(ObjectIdentifier(die)) {
             guard let hit = FingerPush.hit(from: (start - viewportOrigin) / viewportPoints,
                                            to: (end - viewportOrigin) / viewportPoints, elapsed: elapsed,
                                            diePosition: die.position, viewport: viewport) else { continue }
-            if request == nil {
+            if !preferences.isZeroGravity, request == nil {
                 guard let next = session.beginRoll() else { return }
                 request = next
                 tracker = CubeSettlement.Tracker()
@@ -329,6 +469,8 @@ final class DiceScene {
         let studio = Entity()
         studio.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: 2))
         root.addChild(studio)
+        environmentLight = studio
+        applyLighting()
         root.components.set(ImageBasedLightReceiverComponent(imageBasedLight: studio))
     }
 
@@ -346,13 +488,14 @@ final class DiceScene {
         wall.physicsBody = PhysicsBodyComponent(shapes: [shape], mass: 1,
             material: .generate(friction: friction, restitution: restitution), mode: .static)
         wall.position = position
-        root.addChild(wall)
+        world.addChild(wall)
         trayParts.append(wall)
         return wall
     }
 
     func roll(_ request: RollRequest) {
         guard isReady, mode == .standard, request.configuration.kind.isAvailable else { return }
+        resetSingularity()
         clearDice()
         self.request = request
         needsRetry = false
@@ -376,17 +519,63 @@ final class DiceScene {
                                                  sqrt(u) * sin(b), sqrt(u) * cos(b)])
             // Set the initial motion before inserting the body into the simulation.
             // Each die rises another 15–37 cm, with a gentle drift toward the center.
-            let velocity = SIMD3<Float>(-die.position.x * 0.6 + .random(in: -0.10...0.10),
-                                        .random(in: 1.4...2.2),
+            var velocity = SIMD3<Float>(-die.position.x * 0.6 + .random(in: -0.10...0.10),
+                                        .random(in: 1.4...2.2) * min(1, sqrt(preferences.gravityAcceleration / 6.5)),
                                         -die.position.z * 0.6 + .random(in: -0.15...0.15))
+            if preferences.isZeroGravity {
+                velocity = [.random(in: -0.25...0.25), .random(in: 0.2...0.45), .random(in: -0.25...0.25)]
+            }
             let spin = SIMD3<Float>(.random(in: -12...12), .random(in: -12...12), .random(in: -12...12))
             die.physicsMotion = PhysicsMotionComponent(linearVelocity: velocity, angularVelocity: spin)
-            root.addChild(die)
+            world.addChild(die)
             dice.append(die)
         }
+        if preferences.isBlackHole { startCollapse() }
+    }
+
+    func collapse(session: RollSession) {
+        guard preferences.isBlackHole, isReady, collapseElapsed == nil else { return }
+        resetSingularity()
+        guard let next = session.beginRoll() else { return }
+        request = next
+        startCollapse()
+    }
+
+    private func startCollapse() {
+        freezeDice()
+        collapseElapsed = 0
+        isConsumed = false
+    }
+
+    private func resetSingularity() {
+        world.scale = .one
+        world.orientation = .init()
+        collapseElapsed = nil
+        isConsumed = false
     }
 
     func sample(elapsed delta: Double, session: RollSession) {
+        if preferences.isBlackHole {
+            guard let time = collapseElapsed else { return }
+            let duration: Double = reduceMotion ? 0.35 : 1.6
+            let next = min(duration, time + min(delta, 0.1))
+            collapseElapsed = next
+            let progress = Float(next / duration)
+            let size = max(0.001, pow(1 - progress, 2))
+            world.scale = SIMD3<Float>(repeating: size)
+            world.orientation = simd_quatf(angle: reduceMotion ? 0 : progress * progress * 4 * .pi, axis: [0, 1, 0])
+            if next >= duration {
+                collapseElapsed = nil
+                request = nil
+                isConsumed = true
+                session.resetCurrentRoll()
+            }
+            return
+        }
+        if preferences.isZeroGravity, request != nil {
+            request = nil
+            session.resetCurrentRoll()
+        }
         if mode == .interactive {
             sampleInteractive(elapsed: delta, session: session)
             return
@@ -408,7 +597,7 @@ final class DiceScene {
             self.request = nil
             freezeDice()
             session.completeRoll(id: request.id, result: result)
-        } else if tracker.stoppedWithoutResult || elapsed >= 8 {
+        } else if tracker.stoppedWithoutResult || elapsed >= Double(min(12, max(8, 8 * sqrt(6.5 / preferences.gravityAcceleration)))) {
             cancel(session: session)
             needsRetry = true
         }
@@ -416,6 +605,7 @@ final class DiceScene {
 
     func cancel(session: RollSession) {
         request = nil
+        if collapseElapsed != nil { resetSingularity() }
         tracker = CubeSettlement.Tracker()
         freezeDice()
         session.cancelRoll()
@@ -427,6 +617,7 @@ final class DiceScene {
 
     func resetPresentation(count: Int = 2, kind: DieKind = .d6) {
         guard request == nil else { return }
+        resetSingularity()
         clearDice()
         needsRetry = false
         guard isReady else { return }
@@ -439,7 +630,7 @@ final class DiceScene {
             die.orientation = simd_quatf(angle: Float(index) * 0.45 + 0.2, axis: [0, 1, 0]) *
                 simd_quatf(from: SIMD3<Float>(face.normal), to: [0, 1, 0])
             die.position.y = CubeSettlement.restingHeight(kind: kind, orientation: die.orientation)
-            root.addChild(die)
+            world.addChild(die)
             dice.append(die)
         }
     }

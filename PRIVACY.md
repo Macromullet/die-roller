@@ -1,6 +1,6 @@
 # Roll Room privacy policy
 
-Last updated: December 8, 2026
+Last updated: December 10, 2026
 
 ## iPhone app
 
@@ -11,6 +11,10 @@ or in-app purchases.
 Interactive mode uses motion readings to simulate dice inside the tray. These
 readings are processed on your device and are not transmitted by the app.
 Recent rolls are held in memory during the app session, not uploaded or synced.
+Versions with Preferences save your chosen tray theme, dice material, playing
+surface, lighting, gravity, and haptic setting locally on your device. These
+preferences are not transmitted to the developer. Restore defaults in Preferences
+resets these choices.
 
 ## Web app
 

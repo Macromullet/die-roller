@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @State private var session: RollSession
     @State private var scene = DiceScene()
+    @State private var preferences = PreferenceStore()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(history: RollHistory) {
         _session = State(initialValue: RollSession(history: history))
@@ -14,10 +16,19 @@ struct ContentView: View {
     }
 
     var body: some View {
-        RollScreen(session: session, scene: scene, onRoll: rollAction)
+        RollScreen(session: session, scene: scene, onRoll: rollAction, preferences: preferences)
             .sensoryFeedback(.impact(weight: .light, intensity: 0.45), trigger: session.phase) { old, new in
-                if case .rolling = old, case .completed = new { return true }
+                if case .rolling = old, case .completed = new { return preferences.value.hapticsEnabled }
                 return false
+            }
+            .onChange(of: reduceMotion, initial: true) { scene.reduceMotion = reduceMotion }
+            .onChange(of: preferences.value, initial: true) { old, new in
+                scene.applyPreferences(new)
+                if old.diceMaterial != new.diceMaterial || old.tableSurface != new.tableSurface || old.gravity != new.gravity {
+                    scene.cancel(session: session)
+                    session.resetCurrentRoll()
+                    scene.resetPresentation(count: session.selectedCount, kind: session.selectedKind)
+                }
             }
             .onChange(of: session.selectedKind) { scene.resetPresentation(count: session.selectedCount, kind: session.selectedKind) }
             .onChange(of: session.selectedCount) { scene.resetPresentation(count: session.selectedCount, kind: session.selectedKind) }
@@ -35,8 +46,10 @@ struct RollScreen: View {
     let session: RollSession
     var scene: DiceScene?
     var onRoll: ((RollRequest) -> Void)?
+    var preferences: PreferenceStore? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showingHistory = false
+    @State private var showingPreferences = false
 
     var body: some View {
         let interactive = scene?.mode == .interactive
@@ -48,7 +61,20 @@ struct RollScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: interactive ? 0 : 24) {
                     if !interactive {
-                        TableHeader(mode: .standard)
+                        HStack(alignment: .top) {
+                            TableHeader(mode: .standard)
+                            if preferences != nil {
+                                Button {
+                                    showingPreferences = true
+                                } label: {
+                                    Label("Preferences", systemImage: "slider.horizontal.3")
+                                        .labelStyle(.iconOnly)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .disabled(session.isRolling)
+                                .accessibilityIdentifier("preferencesButton")
+                            }
+                        }
                         if let scene, scene.supportsInteractiveMode {
                             TrayModePicker(scene: scene, session: session)
                         }
@@ -57,15 +83,26 @@ struct RollScreen: View {
                         VStack(spacing: interactive ? 0 : 18) {
                             TrayPresentation(scene: scene, session: session,
                                              viewportSize: CGSize(width: trayWidth, height: geometry.size.height),
-                                             isSuspended: showingHistory)
+                                             isSuspended: showingHistory || showingPreferences)
                             if !interactive {
-                                RollControls(session: session, mode: .standard, onRoll: onRoll)
+                                RollControls(session: session, mode: .standard, onRoll: onRoll,
+                                             blackHole: scene?.preferences.isBlackHole == true)
                             }
                         }
                         .frame(maxWidth: .infinity)
                         if !interactive {
                             VStack(alignment: .leading, spacing: 28) {
-                                RollResultView(phase: session.phase)
+                                if scene?.preferences.isBlackHole == true {
+                                    Label("Black Hole · Free play", systemImage: "hurricane")
+                                    Text(scene?.isConsumed == true ? "Everything has been consumed. Collapse again to reset the tray." : "Collapse the whole tray into a singularity. No roll results are recorded.")
+                                        .font(.subheadline)
+                                } else if scene?.preferences.isZeroGravity == true {
+                                    Label("Zero G · Free play", systemImage: "sparkles")
+                                    Text("Throw again to relaunch. Restore gravity in Preferences to record results.")
+                                        .font(.subheadline)
+                                } else {
+                                    RollResultView(phase: session.phase)
+                                }
                                 Divider().overlay(TablePalette.gold.opacity(0.2))
                                 RollHistoryView(history: session.history)
                             }
@@ -92,8 +129,22 @@ struct RollScreen: View {
         .ignoresSafeArea(edges: interactive ? .all : [])
         .overlay {
             if interactive, let scene {
-                InteractiveOverlay(session: session, scene: scene, showingHistory: $showingHistory)
+                InteractiveOverlay(session: session, scene: scene, showingHistory: $showingHistory,
+                                   showingPreferences: $showingPreferences)
             }
+        }
+        .sheet(isPresented: $showingPreferences) {
+            if let preferences {
+                @Bindable var store = preferences
+                PreferencesView(preferences: $store.value)
+            }
+        }
+        .alert("Could not load this material", isPresented: Binding(
+            get: { scene?.preferencesFailed == true && !showingPreferences },
+            set: { _ in scene?.applyPreferences(TrayPreferences()) })) {
+            Button("Use defaults") { preferences?.value = TrayPreferences() }
+        } message: {
+            Text("Please try another material.")
         }
         .foregroundStyle(TablePalette.ivory)
         .tint(TablePalette.gold)
@@ -116,6 +167,7 @@ private struct InteractiveOverlay: View {
     @Bindable var session: RollSession
     let scene: DiceScene
     @Binding var showingHistory: Bool
+    @Binding var showingPreferences: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingControls = false
     @State private var previousPush: (location: CGPoint, time: Date)?
@@ -166,6 +218,16 @@ private struct InteractiveOverlay: View {
                             Button("Recent throws", systemImage: "clock") {
                                 scene.stopMotion(session: session)
                                 showingHistory = true
+                            }
+                            if scene.preferences.isBlackHole {
+                                Button("Collapse tray", systemImage: "hurricane") {
+                                    scene.collapse(session: session)
+                                }
+                                .disabled(session.isRolling)
+                            }
+                            Button("Preferences", systemImage: "slider.horizontal.3") {
+                                scene.stopMotion(session: session)
+                                showingPreferences = true
                             }
                             Divider()
                             PrivacyPolicyLink()
@@ -240,7 +302,7 @@ private struct InteractiveStatus: View {
                     .font(.title2.bold())
                     .monospacedDigit()
             }
-            Text(scene.motionUnavailable ? "Waiting for device motion." :
+            Text(scene.preferences.isBlackHole ? "Black Hole · Open the menu to collapse the tray." : scene.preferences.isZeroGravity ? "Zero G · Free play. Restore gravity in Preferences to record results." : scene.motionUnavailable ? "Waiting for device motion." :
                  scene.needsRetry ? "Give the box another shake." :
                  scene.faceUp ? "Tilt or shake. Hold still to read the dice." :
                  "Return the screen face-up to record your roll.")
@@ -322,6 +384,7 @@ private struct RollControls: View {
     @Bindable var session: RollSession
     let mode: TrayMode
     let onRoll: ((RollRequest) -> Void)?
+    var blackHole = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -344,7 +407,7 @@ private struct RollControls: View {
                     guard let onRoll, let request = session.beginRoll() else { return }
                     onRoll(request)
                 } label: {
-                    Label(session.isRolling ? "Rolling…" : "Roll dice", systemImage: "dice")
+                    Label(session.isRolling ? (blackHole ? "Collapsing…" : "Rolling…") : (blackHole ? "Collapse tray" : "Roll dice"), systemImage: blackHole ? "hurricane" : "dice")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -562,4 +625,5 @@ private enum RollPreviewData {
             session.completeRoll(id: request.id, result: result)
         }
     }
+
 }

@@ -97,6 +97,18 @@ nonisolated enum ArtisanDiceMesh {
         var descriptor = MeshDescriptor(name: "Rounded ivory D6 with recessed pips")
         descriptor.positions = MeshBuffers.Positions(geometry.positions)
         descriptor.normals = MeshBuffers.Normals(geometry.normals)
+        descriptor.textureCoordinates = MeshBuffers.TextureCoordinates(
+            zip(geometry.positions, geometry.normals).map { position, normal in
+                let axes: SIMD2<Float>
+                if abs(normal.y) >= max(abs(normal.x), abs(normal.z)) {
+                    axes = [position.x, position.z]
+                } else if abs(normal.x) >= abs(normal.z) {
+                    axes = [position.z, position.y]
+                } else {
+                    axes = [position.x, position.y]
+                }
+                return axes / CubeSettlement.side + SIMD2<Float>(repeating: 0.5)
+            })
         descriptor.primitives = .triangles(geometry.indices)
         descriptor.materials = .perFace(geometry.materials)
         return try MeshResource.generate(from: [descriptor])
