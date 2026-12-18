@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roll Room | A tabletop dice simulator</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+</style>
+<link rel="stylesheet" href="styles.css">
+<script defer src="js/geometry.js"></script>
+<script defer src="js/dice-catalog.js"></script>
+<script defer src="js/physics.js"></script>
+<script defer src="js/camera.js"></script>
+<script defer src="js/shaders.js"></script>
+<script defer src="js/ray-tracer.js"></script>
+<script defer src="js/canvas-renderer.js"></script>
+<script defer src="js/app.js"></script>
+</head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2.8 21 8v8l-9 5.2L3 16V8l9-5.2ZM3 8l9 5.2L21 8m-9 5.2v8"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg></span> ROLL ROOM</div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1>Roll the dice.</h1>
+      <p>Roll your dice on green felt in a lacquered walnut tray.</p>
+    </div>
+    <div class="layout">
+      <section class="table" aria-label="Dice tray">
+        <div class="controls">
+          <div class="quantity"><select id="die-type" aria-label="Die type"></select><div class="stepper" role="group" aria-label="Dice quantity">
+            <button type="button" id="less" aria-label="Fewer dice">&#8722;</button><output id="count" aria-label="Dice count">2</output><button type="button" id="more" aria-label="More dice">+</button>
+          </div></div>
+          <div class="actions">
+            <button type="button" class="icon" id="sound" aria-label="Sound" title="Toggle impact sounds" aria-pressed="false">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z"/><path id="sound-wave" d="m16 10 5 5m0-5-5 5"/>
+              </svg>
+            </button>
+            <button type="button" class="primary" id="roll" aria-keyshortcuts="Space"><span id="roll-text">Roll dice</span><kbd aria-hidden="true">Space</kbd></button>
+          </div>
+        </div>
+        <div class="scene" id="scene">
+          <canvas id="canvas" role="img" aria-label="Three-dimensional walnut dice tray">Your browser needs canvas to display the dice tray.</canvas>
+          <div class="scene-label"><span id="mode">Loading</span></div>
+        </div>
+      </section>
+      <aside class="panel" aria-label="Roll results">
+        <section class="result" aria-live="polite" aria-atomic="true">
+          <h2 id="result-heading">Roll total</h2>
+          <output class="total" id="total" aria-label="Roll total">&mdash;</output>
+          <div class="result-foot" id="result">The tray is ready.</div>
+        </section>
+        <section class="ledger">
+          <div class="ledger-head"><h2>Recent rolls</h2><button type="button" id="clear" disabled>Clear</button></div>
+          <p class="empty" id="empty">Your last six throws will appear here.</p>
+          <ol class="history" id="history"></ol>
+        </section>
+      </aside>
+    </div>
+    <footer class="footer">
+      <span>The top faces decide the result. No numbers are picked in advance.</span>
+      <label class="motion"><input type="checkbox" id="skip-motion" autocomplete="off"> Skip animation</label>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

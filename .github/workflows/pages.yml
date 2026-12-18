@@ -1,0 +1,53 @@
+name: Test web app and deploy Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run reference regression tests
+        working-directory: web
+        run: node --test
+      - name: Check site entry points
+        run: |
+          test -f web/index.html
+          test -f web/styles.css
+          test -f web/js/app.js
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Upload web directory only
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v4

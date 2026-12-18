@@ -1,0 +1,7 @@
+
+# Local Xcode state and build output
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
